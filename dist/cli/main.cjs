@@ -15487,6 +15487,7 @@ var ruleIds = [
   "long-lived-cloud-key",
   "allow-all-network-policy",
   "cognito-guest-access",
+  "gcp-default-service-account",
   "sql-injection",
   "insecure-web-config",
   "weak-crypto",
@@ -15972,6 +15973,9 @@ var prismConfigSchema = object({
       enabled: boolean2().default(true)
     }).prefault({}),
     cognitoGuestAccess: object({
+      enabled: boolean2().default(true)
+    }).prefault({}),
+    gcpDefaultServiceAccount: object({
       enabled: boolean2().default(true)
     }).prefault({}),
     plaintextCredentials: object({
@@ -29995,6 +29999,88 @@ var cognitoGuestAccessRule = {
   }
 };
 
+// src/rules/gcp-default-service-account.ts
+var infraFile = /\.(?:tf|tf\.json|sh|bash|ya?ml|ps1)$|(?:^|\/)(?:Dockerfile[^/]*|Makefile)$/i;
+var ciOrTestSetup33 = /(?:^|[\/_.-])(?:e2e|integ\w*|tests?|testdata|fixtures?|examples?|samples?|demos?)(?:[\/_.-]|$)|(?:^|\/)(?:hack|docs?)\//i;
+var commentLine101 = /^\s*(?:#|\/\/|\*)/;
+var fullScope = /["']?(?:https:\/\/www\.googleapis\.com\/auth\/)?cloud-platform["']?/;
+var defaultAccount = /-compute@developer\.gserviceaccount\.com|google_compute_default_service_account/;
+function blockAt3(lines, index) {
+  const block = [];
+  let depth = 0;
+  for (const line of lines.slice(index, index + 40)) {
+    if (block.length > 0 && line.startsHunk) {
+      break;
+    }
+    block.push(line);
+    depth += (line.content.match(/\{/g)?.length ?? 0) - (line.content.match(/\}/g)?.length ?? 0);
+    if (depth <= 0) {
+      break;
+    }
+  }
+  return block;
+}
+function terraformFindings(lines) {
+  const found = [];
+  lines.forEach(({ content }, index) => {
+    const instanceAccount = /^\s*service_account\s*\{/.test(content);
+    const nodeConfig2 = /^\s*node_config\s*\{/.test(content);
+    if (!instanceAccount && !nodeConfig2) {
+      return;
+    }
+    const block = blockAt3(lines, index);
+    const scope = block.find(({ content: text }) => /\b(?:oauth_)?scopes\s*=/.test(text) && fullScope.test(text)) ?? block.find(({ content: text }) => /^\s*["']https:\/\/www\.googleapis\.com\/auth\/cloud-platform["']/.test(text) || /^\s*["']cloud-platform["']/.test(text));
+    if (scope === void 0 || commentLine101.test(scope.content)) {
+      return;
+    }
+    const account = block.find(({ content: text }) => (instanceAccount ? /^\s*email\s*=/ : /^\s*service_account\s*=/).test(text));
+    const usesDefault = account === void 0 || defaultAccount.test(account.content);
+    if (usesDefault && (block[0]?.added === true || scope.added || account?.added === true)) {
+      found.push(scope.line);
+    }
+  });
+  return found;
+}
+function commandFindings(lines) {
+  return lines.filter(
+    ({ content, added }) => added && !commentLine101.test(content) && /\bgcloud\s+(?:beta\s+)?(?:compute\s+(?:instances|instance-templates)\s+create|container\s+(?:clusters|node-pools)\s+create)\b/.test(content) && /--scopes[=\s]+["']?[^\s"']*cloud-platform/.test(content) && (!/--service-account[=\s]/.test(content) || defaultAccount.test(content))
+  ).map(({ line }) => line);
+}
+var gcpDefaultServiceAccountRule = {
+  id: "gcp-default-service-account",
+  description: "Warns about Google Cloud VMs and GKE nodes that run as Compute Engine's default service account with the `cloud-platform` scope, in Terraform and `gcloud` commands, which gives anyone who takes over the machine the project's Editor role.",
+  run({ files, config: config3 }) {
+    if (!config3.rules.gcpDefaultServiceAccount.enabled) {
+      return [];
+    }
+    const testGlobs = config3.rules.missingTests.testGlobs;
+    return files.flatMap((file) => {
+      if (!infraFile.test(file.path) || file.patch === void 0 || ciOrTestSetup33.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
+        return [];
+      }
+      const lines = patchLines(file.patch);
+      const found = /\.tf(?:\.json)?$/i.test(file.path) ? terraformFindings(lines) : commandFindings(lines);
+      if (found.length === 0) {
+        return [];
+      }
+      const lineNumbers = [...new Set(found)].sort((left, right) => left - right);
+      const { text, plural } = describeLines(lineNumbers);
+      return [
+        {
+          ruleId: "gcp-default-service-account",
+          title: "VM runs as the default service account with full access",
+          severity: "warning",
+          file: file.path,
+          line: lineNumbers[0],
+          lines: lineNumbers,
+          message: `${text} ${plural ? "give" : "gives"} VMs or GKE nodes Compute Engine's default service account with the \`cloud-platform\` scope. Projects grant that account Editor unless an organization policy stops it, so anyone who runs code on the machine, or reaches its metadata server through a server-side request forgery, gets a token that can change almost everything in the project.`,
+          recommendation: "Create a service account for each workload with only the roles it needs and set it with `email` or `service_account`, or `--service-account`. Keep the `cloud-platform` scope with that account, since IAM then limits it, or narrow the scopes when you must use the default account. On GKE, prefer Workload Identity for pods."
+        }
+      ];
+    });
+  }
+};
+
 // src/rules/dependency-risk.ts
 var ecosystemHints = [
   [/package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock/, "Node.js"],
@@ -30062,7 +30148,7 @@ var migrationName = /(?:^|\/)versions\/[^/]+$|(?:^|\/)[Vv]?\d[^/]*$/;
 var rollbackFile = /(?:^|[._/-])down\.sql$|(?:^|\/)U\d[^/]*__[^/]*\.sql$/i;
 var rollbackStart = /^\s*(?:def\s+(?:self\.)?down(?:grade)?\b|(?:(?:public|protected|private|internal|override|static|async|export|function|void)\s+)*[Dd]own\s*\(|(?:module\.)?exports\.down\s*=|down\s*:\s*(?:async\s*)?(?:function\b|\()|func\s+(?:[Dd]own\w*|\w*Down\w*)\s*\()|^\s*--\s*(?:\+(?:goose|migrate)\s+down|migrate:down)\b/i;
 var forwardStart = /^\s*(?:def\s+(?:self\.)?(?:up(?:grade)?|change)\b|(?:(?:public|protected|private|internal|override|static|async|export|function|void)\s+)*[Uu]p\s*\(|(?:module\.)?exports\.up\s*=|up\s*:\s*(?:async\s*)?(?:function\b|\()|func\s+(?:[Uu]p\w*|\w*Up\w*)\s*\()|^\s*--\s*(?:\+(?:goose|migrate)\s+up|migrate:up)\b/i;
-var commentLine101 = /^\s*(?:--|#|\/\/|\/\*|\*)/;
+var commentLine102 = /^\s*(?:--|#|\/\/|\/\*|\*)/;
 var operationDefinition = /^\s*(?:class|def|module|raise|throw)\s/;
 var definition3 = /^(\s*)(?:(?:public|protected|private|internal|override|static|async|export|void)\s+)*(?:def\s+(?:self\.)?|function\s+|func\s+(?:\([^)]*\)\s*)?)(\w+)/;
 var destructiveMigrationRule = {
@@ -30120,7 +30206,7 @@ function findChanges(path2, patch) {
     if (sql) {
       ({ code: code4, inBlockComment } = stripSqlComments(content, inBlockComment));
     }
-    if (!added || rollbackIndent !== void 0 || commentLine101.test(code4) || operationDefinition.test(code4)) {
+    if (!added || rollbackIndent !== void 0 || commentLine102.test(code4) || operationDefinition.test(code4)) {
       continue;
     }
     for (const { kind, pattern } of kinds) {
@@ -30217,7 +30303,7 @@ var csrf = {
   ]
 };
 var checks = [tls, token, csrf];
-var commentLine102 = /^\s*(?:#|\/\/|\/\*|\*)/;
+var commentLine103 = /^\s*(?:#|\/\/|\/\*|\*)/;
 var importLine2 = /^\s*(?:from\s+[\w.]+\s+import|import)\b/;
 var definitionLine3 = /^\s*(?:func\s|(?:(?:public|protected|private|internal|abstract|final|static|sealed|open|data)\s+)*(?:class|interface|enum|record|object)\s+\w)/;
 var documentation77 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
@@ -30234,7 +30320,7 @@ var disabledSecurityCheckRule = {
         return [];
       }
       const found = addedLines(file.patch).flatMap(
-        ({ line, content }) => commentLine102.test(content) || importLine2.test(content) || definitionLine3.test(content) ? [] : checksIn(content).map((check) => ({ line, check }))
+        ({ line, content }) => commentLine103.test(content) || importLine2.test(content) || definitionLine3.test(content) ? [] : checksIn(content).map((check) => ({ line, check }))
       );
       if (found.length === 0) {
         return [];
@@ -32092,7 +32178,7 @@ var kinds2 = [
 var capabilityKind = kinds2[1];
 var capabilityItem = /^\s*-\s*["']?(?:CAP_)?(?:ALL|SYS_ADMIN)["']?\s*(?:#.*)?$/;
 var mappingKey = /^\s*([\w-]+)\s*:\s*(?:#.*)?$/;
-var commentLine103 = /^\s*#/;
+var commentLine104 = /^\s*#/;
 var documentation78 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var privilegedContainerRule = {
   id: "privileged-container",
@@ -32136,7 +32222,7 @@ function findSettings2(patch) {
     if (startsHunk) {
       listKey2 = "";
     }
-    if (commentLine103.test(content)) {
+    if (commentLine104.test(content)) {
       continue;
     }
     const key2 = mappingKey.exec(content)?.[1];
@@ -32170,7 +32256,7 @@ var labels20 = {
 };
 var dockerfile = /(?:^|\/)(?:(?:Dockerfile|Containerfile)(?:\.[\w.-]{1,100})?|[\w.-]{1,100}\.(?:dockerfile|containerfile))$/i;
 var instruction = /^\s*([A-Za-z]{2,11})\s+(.*)$/;
-var commentLine104 = /^\s*#/;
+var commentLine105 = /^\s*#/;
 var secretWords3 = /* @__PURE__ */ new Set(["password", "passwd", "secret", "token", "apikey", "credential", "credentials"]);
 var secretPairs3 = [
   ["api", "key"],
@@ -32246,7 +32332,7 @@ function readInstructions(patch) {
     if (startsHunk) {
       current = void 0;
     }
-    if (commentLine104.test(content)) {
+    if (commentLine105.test(content)) {
       continue;
     }
     const continues = /\\\s*$/.test(content);
@@ -32336,7 +32422,7 @@ var settings29 = [
   }
 ];
 var allowsEverything = settings29[0];
-var commentLine105 = /^\s*(?:#|\/\/)/;
+var commentLine106 = /^\s*(?:#|\/\/)/;
 var effect2 = /\b[Ee]ffect["']?\s*[=:]\s*["']?(Allow|Deny)\b/;
 var statementReach = 15;
 var insecureInfrastructureRule = {
@@ -32377,7 +32463,7 @@ var insecureInfrastructureRule = {
 function findSettings3(lines, terraform2) {
   const found = [];
   for (const [index, { line, content, added }] of lines.entries()) {
-    if (!added || commentLine105.test(content)) {
+    if (!added || commentLine106.test(content)) {
       continue;
     }
     for (const setting of settings29) {
@@ -32436,7 +32522,7 @@ var wildcard = /^["']?\*["']?$/;
 var clusterAdmin = /^\s*name\s*:\s*["']?cluster-admin["']?\s*(?:#.*)?$/;
 var everyone = /^\s*(?:-\s+)?name\s*:\s*["']?system:(?:anonymous|unauthenticated|authenticated)["']?\s*(?:#.*)?$/;
 var escalationVerbs = /* @__PURE__ */ new Set(["escalate", "bind", "impersonate"]);
-var commentLine106 = /^\s*#/;
+var commentLine107 = /^\s*#/;
 var kubernetesRbacRule = {
   id: "kubernetes-rbac",
   description: "Flags Kubernetes RBAC that binds cluster-admin, grants roles to everyone, or allows every verb or resource.",
@@ -32485,7 +32571,7 @@ function findGrants(patch) {
     if (startsHunk) {
       key2 = void 0;
     }
-    if (commentLine106.test(content) || content.trim() === "") {
+    if (commentLine107.test(content) || content.trim() === "") {
       continue;
     }
     const indent = content.length - content.trimStart().length;
@@ -32540,7 +32626,7 @@ var dockerChmod = /--chmod=([0-7]{1,4}|[ugoa+=,\-rwxXst]{1,50})(?=\s|$)/g;
 var chmodCall = /\b(?:chmod|Chmod|chmodSync|lchmod|fchmod)\s*\(\s*[^,()]{1,300},\s*(0o?[0-7]{3,4})\b/g;
 var shellUmask = /(?:^|[\s;&|(])umask\s+(0{0,4}[0-7]{1,4})(?=\s|$|[;&|)])/g;
 var umaskCall = /\b(?:umask|Umask)\s*\(\s*(0o?[0-7]{0,4}|0)\s*\)/g;
-var commentLine107 = /^\s*(?:#|\/\/|\*|REM\b|::)/i;
+var commentLine108 = /^\s*(?:#|\/\/|\*|REM\b|::)/i;
 var documentation80 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var filePermissionsRule = {
   id: "file-permissions",
@@ -32555,7 +32641,7 @@ var filePermissionsRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine107.test(content) ? kindsIn(content).map((kind) => ({ line, kind })) : []
+        ({ line, content, added }) => added && !commentLine108.test(content) ? kindsIn(content).map((kind) => ({ line, kind })) : []
       );
       if (found.length === 0) {
         return [];
@@ -32651,7 +32737,7 @@ var weakHash = /\bhashlib\.(?:md5|sha1)\s*\(|\bhashlib\.new\(\s*["'](?:md5|sha1)
 var brokenCipher = /\bcreateCipher(?:iv)?\(\s*["'](?:des|des-ede3?|des3|rc4|rc2|bf|blowfish)(?:-[\w-]{1,20})?["']|\bCipher\.getInstance\(\s*"(?:DES|DESede|TripleDES|RC4|ARCFOUR|RC2|Blowfish)\b|\b(?:DES|DES3|ARC4|ARC2|Blowfish)\.new\(|\b(?:des\.New(?:TripleDES)?Cipher|rc4\.NewCipher)\(|\b(?:DES|TripleDES|RC2)\.Create\(/;
 var ecbMode = /\bMODE_ECB\b|(?<!RSA)\/ECB\/|\bcreateCipher(?:iv)?\(\s*["'][\w-]{1,30}-ecb["']|\bCipher\.getInstance\(\s*"AES"\s*\)|\bCipherMode\.ECB\b|\bmodes\.ECB\(/;
 var weakRandom = /\bMath\.random\(\)|\brandom\.(?:random|randint|randrange|choice|choices|sample|getrandbits)\(|\brand\(\)|\bmt_rand\(/;
-var commentLine108 = /^\s*(?:#|\/\/|\*|--)/;
+var commentLine109 = /^\s*(?:#|\/\/|\*|--)/;
 var minified = /\.min\.(?:js|mjs|cjs)$/i;
 var maxLineLength72 = 500;
 var documentation81 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
@@ -32668,7 +32754,7 @@ var weakCryptoRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine108.test(content) && content.length <= maxLineLength72 ? kindsIn2(content).map((kind) => ({ line, kind })) : []
+        ({ line, content, added }) => added && !commentLine109.test(content) && content.length <= maxLineLength72 ? kindsIn2(content).map((kind) => ({ line, kind })) : []
       );
       if (found.length === 0) {
         return [];
@@ -32727,7 +32813,7 @@ var settings30 = [
   // Nokogiri and libxml-ruby.
   /\bconfig\.(?:noent|dtdload)\b|\b(?:ParseOptions|Options)::(?:NOENT|DTDLOAD)\b/
 ];
-var commentLine109 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine110 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation82 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var xmlExternalEntitiesRule = {
   id: "xml-external-entities",
@@ -32742,7 +32828,7 @@ var xmlExternalEntitiesRule = {
         return [];
       }
       const lines = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine109.test(content) && settings30.some((pattern) => pattern.test(content)) ? [line] : []
+        ({ line, content, added }) => added && !commentLine110.test(content) && settings30.some((pattern) => pattern.test(content)) ? [line] : []
       );
       if (lines.length === 0) {
         return [];
@@ -32791,7 +32877,7 @@ var patterns = [
 var digest = /\bcreate(?:Hash|Hmac)\b|\bhmac\b|\.digest\s*\(/i;
 var allFields = /^\s*fields\s*=\s*["']__all__["']/;
 var filterSet = /\bFilterSet\b|(?:^|\/)filters?\.py$/;
-var commentLine110 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine111 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation83 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var massAssignmentRule = {
   id: "mass-assignment",
@@ -32808,7 +32894,7 @@ var massAssignmentRule = {
       const lines = patchLines(file.patch);
       const filters = filterSet.test(file.path) || lines.some(({ content }) => filterSet.test(content));
       const found = lines.flatMap(({ line, content, added }) => {
-        if (!added || commentLine110.test(content)) {
+        if (!added || commentLine111.test(content)) {
           return [];
         }
         const kinds3 = patterns.filter(([kind, pattern]) => pattern.test(content) && !(kind === "whole-request" && digest.test(content))).map(([kind]) => kind);
@@ -33064,7 +33150,7 @@ var languages7 = [
     )
   }
 ];
-var commentLine111 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine112 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation84 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var minified2 = /\.min\.(?:js|mjs|cjs)$/i;
 var maxLineLength73 = 1e3;
@@ -33082,7 +33168,7 @@ var redosRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(({ line, content, added }) => {
-        if (!added || commentLine111.test(content) || content.length > maxLineLength73) {
+        if (!added || commentLine112.test(content) || content.length > maxLineLength73) {
           return [];
         }
         const group = language.find(content).map(({ pattern, raw }) => ambiguousGroup(raw ? pattern : unescapeString(pattern))).find((match2) => match2 !== void 0);
@@ -33135,7 +33221,7 @@ var patterns2 = [
   // `iex (iwr ...)`, `iex ((New-Object Net.WebClient).DownloadString(...))`
   new RegExp(String.raw`\b(?:iex|Invoke-Expression)\s*\(+\s*(?:New-Object\b[^)]{0,200}\)\.)?${downloader}\b`, "i")
 ];
-var commentLine112 = /^\s*(?:#|\/\/|REM\b|::)/i;
+var commentLine113 = /^\s*(?:#|\/\/|REM\b|::)/i;
 var documentation85 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var firstUrl2 = /\b(https?):\/\/([^\s"'|)/:\\]+)/i;
 var remoteScriptRule = {
@@ -33199,7 +33285,7 @@ function commands3(patch) {
     if (startsHunk) {
       flush();
     }
-    if (commentLine112.test(content)) {
+    if (commentLine113.test(content)) {
       continue;
     }
     const continues = /\\\s*$/.test(content);
@@ -33953,7 +34039,7 @@ var languageStrings = [
   [/\.php$/i, /"[^"]*\$[a-zA-Z_]|"\s*\.\s*\$|\$\w+\s*\.\s*"/],
   [/\.cs$/i, /\$@?"[^"]*\{/]
 ];
-var commentLine113 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine114 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation88 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var sqlInjectionRule = {
   id: "sql-injection",
@@ -33995,7 +34081,7 @@ function findBuiltSql(patch, patterns3) {
     if (startsHunk) {
       pendingCall = void 0;
     }
-    if (commentLine113.test(content)) {
+    if (commentLine114.test(content)) {
       continue;
     }
     const call = sqlCall.exec(content) ?? sqlVariable.exec(content);
@@ -34215,6 +34301,7 @@ var defaultRules = [
   longLivedCloudKeyRule,
   allowAllNetworkPolicyRule,
   cognitoGuestAccessRule,
+  gcpDefaultServiceAccountRule,
   sqlInjectionRule,
   insecureWebConfigRule,
   weakCryptoRule,
@@ -34832,6 +34919,7 @@ var ruleAreas = {
   "long-lived-cloud-key": "secrets",
   "allow-all-network-policy": "infrastructure",
   "cognito-guest-access": "infrastructure",
+  "gcp-default-service-account": "infrastructure",
   "disabled-security-check": "code",
   "hidden-unicode": "code",
   "blanket-suppression": "code",
@@ -35019,6 +35107,7 @@ var ruleQuestions = {
   "long-lived-cloud-key": "Could this workload use a role or federated identity instead of a key that does not expire?",
   "allow-all-network-policy": "Which sources does each workload need, and could the policy name only those?",
   "cognito-guest-access": "Does the app need guest access, and what exactly can the unauthenticated role do?",
+  "gcp-default-service-account": "Does this VM have its own service account with only the roles it needs?",
   "disabled-security-check": "Is turning off each security check intended, and limited to where it is needed?",
   "hidden-unicode": "Do the lines with hidden characters do what they appear to do?",
   "blanket-suppression": "Can the blanket suppressions name the rules they skip?",
@@ -35175,6 +35264,7 @@ var ruleSections = {
   "long-lived-cloud-key": "Long-Lived Cloud Keys",
   "allow-all-network-policy": "Allow-All Network Policies",
   "cognito-guest-access": "Cognito Guest Access",
+  "gcp-default-service-account": "Default Google Cloud Service Accounts",
   "sql-injection": "SQL Injection",
   "insecure-web-config": "Insecure Web Configuration",
   "weak-crypto": "Weak Cryptography",
