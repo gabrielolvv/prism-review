@@ -115,6 +115,7 @@ export const ruleIds: readonly string[] = [
   "workflow-all-secrets",
   "nginx-config-risk",
   "open-proxy",
+  "webview-js-bridge",
   "sql-injection",
   "insecure-web-config",
   "weak-crypto",

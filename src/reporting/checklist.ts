@@ -138,6 +138,7 @@ export const ruleQuestions: Readonly<Record<string, string>> = {
   "workflow-all-secrets": "Does each step receive only the secrets it needs, by name?",
   "nginx-config-risk": "Do the nginx locations, aliases, and proxies only serve what they are meant to?",
   "open-proxy": "Which clients may use this proxy, and is everyone else denied?",
+  "webview-js-bridge": "Which pages can reach the WebView's JavaScript bridge, and are they all trusted and served over HTTPS?",
   "disabled-security-check": "Is turning off each security check intended, and limited to where it is needed?",
   "hidden-unicode": "Do the lines with hidden characters do what they appear to do?",
   "blanket-suppression": "Can the blanket suppressions name the rules they skip?",
