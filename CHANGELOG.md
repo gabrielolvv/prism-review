@@ -2,6 +2,12 @@
 
 All notable changes to Prism Review are documented in this file.
 
+## 0.164.0 - 2026-11-30
+
+### Added
+
+- `open-proxy` rule: reports, as high, forward proxies that any client can use to reach the internet under the server's address and the internal services and cloud metadata only the server can reach: Apache's `ProxyRequests On` without access limits, Squid's `http_access allow all` unless it listens on loopback or an earlier `deny all` closes it, and nginx forwarding to the host each request names. Restricted and reverse proxies, Squid lines with further ACLs, code that writes configurations, vendored libraries, and test, CI, and local setups are not reported. On 3,028 configurations from GitHub's code search, it reports 520 in 475 repositories.
+
 ## 0.163.0 - 2026-11-30
 
 ### Added
