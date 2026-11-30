@@ -100,6 +100,7 @@ import { unpinnedRemoteSourceRule } from "./unpinned-remote-source.js";
 import { terraformSensitiveValueRule } from "./terraform-sensitive-value.js";
 import { releaseCachePoisoningRule } from "./release-cache-poisoning.js";
 import { productionSourceMapRule } from "./production-source-map.js";
+import { browserSecretKeyRule } from "./browser-secret-key.js";
 import { dependencyRiskRule } from "./dependency-risk.js";
 import { destructiveMigrationRule } from "./destructive-migration.js";
 import { disabledSecurityCheckRule } from "./disabled-security-check.js";
@@ -243,6 +244,7 @@ export const defaultRules: Rule[] = [
   terraformSensitiveValueRule,
   releaseCachePoisoningRule,
   productionSourceMapRule,
+  browserSecretKeyRule,
   sqlInjectionRule,
   insecureWebConfigRule,
   weakCryptoRule,

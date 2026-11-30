@@ -1038,6 +1038,12 @@ import {
   testProductionSourceMapSkipsTestsAndCanBeDisabled
 } from "./unit/production-source-map.test.js";
 import {
+  testBrowserSecretKeyReadsEachSource,
+  testBrowserSecretKeyReportsOneFindingPerFile,
+  testBrowserSecretKeySkipsTestsAndCanBeDisabled,
+  testBrowserSecretKeySkipsUserKeysAndServerCode
+} from "./unit/browser-secret-key.test.js";
+import {
   testConfigChangeReportsExtendedFiles,
   testParseExtendsReadsBothForms,
   testResolveConfigLimitsTheDepth,
@@ -1778,6 +1784,10 @@ const tests: Array<[string, Test]> = [
   ["production-source-map reads each tool", testProductionSourceMapReadsEachTool],
   ["production-source-map skips hidden, development, and library maps", testProductionSourceMapSkipsHiddenDevelopmentAndLibraryMaps],
   ["production-source-map skips tests and can be disabled", testProductionSourceMapSkipsTestsAndCanBeDisabled],
+  ["browser-secret-key reports one finding per file", testBrowserSecretKeyReportsOneFindingPerFile],
+  ["browser-secret-key reads each source", testBrowserSecretKeyReadsEachSource],
+  ["browser-secret-key skips user keys and server code", testBrowserSecretKeySkipsUserKeysAndServerCode],
+  ["browser-secret-key skips tests and can be disabled", testBrowserSecretKeySkipsTestsAndCanBeDisabled],
   ["text output lists findings by severity", testRenderTextListsFindingsBySeverity],
   ["text output shows info findings when asked", testRenderTextShowsInfoFindingsWhenAsked],
   ["text output is colored only when asked", testRenderTextColorsOnlyWhenAsked],

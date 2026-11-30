@@ -132,6 +132,7 @@ export const ruleQuestions: Readonly<Record<string, string>> = {
   "terraform-sensitive-value": "Are the secrets in these Terraform variables marked sensitive, and were any printed in CI logs rotated?",
   "release-cache-poisoning": "Do the release jobs build from a clean install, without restoring caches?",
   "production-source-map": "Should this production build publish its source maps, or keep them hidden for the error tracker?",
+  "browser-secret-key": "Has this API key been rotated, and do API calls now go through a backend?",
   "disabled-security-check": "Is turning off each security check intended, and limited to where it is needed?",
   "hidden-unicode": "Do the lines with hidden characters do what they appear to do?",
   "blanket-suppression": "Can the blanket suppressions name the rules they skip?",

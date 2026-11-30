@@ -137,6 +137,7 @@ export const ruleAreas: Readonly<Record<string, Area>> = {
   "terraform-sensitive-value": "secrets",
   "release-cache-poisoning": "supply-chain",
   "production-source-map": "code",
+  "browser-secret-key": "secrets",
   "disabled-security-check": "code",
   "hidden-unicode": "code",
   "blanket-suppression": "code",

@@ -109,6 +109,7 @@ export const ruleIds: readonly string[] = [
   "terraform-sensitive-value",
   "release-cache-poisoning",
   "production-source-map",
+  "browser-secret-key",
   "sql-injection",
   "insecure-web-config",
   "weak-crypto",
