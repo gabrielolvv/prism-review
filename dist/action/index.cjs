@@ -36657,6 +36657,7 @@ var ruleIds = [
   "open-proxy",
   "webview-js-bridge",
   "remote-shell-no-auth",
+  "long-lived-cloud-key",
   "sql-injection",
   "insecure-web-config",
   "weak-crypto",
@@ -37133,6 +37134,9 @@ var prismConfigSchema = object({
       enabled: boolean2().default(true)
     }).prefault({}),
     remoteShellNoAuth: object({
+      enabled: boolean2().default(true)
+    }).prefault({}),
+    longLivedCloudKey: object({
       enabled: boolean2().default(true)
     }).prefault({}),
     plaintextCredentials: object({
@@ -50916,6 +50920,68 @@ var remoteShellNoAuthRule = {
   }
 };
 
+// src/rules/long-lived-cloud-key.ts
+var iacFile = /\.(?:tf|tf\.json|ya?ml|json|template|[cm]?[jt]s|py|go|cs|java)$/i;
+var ciOrTestSetup30 = /(?:^|[\/_.-])(?:e2e|integ\w*|tests?|testdata|fixtures?|examples?|samples?|demos?|__tests__|spec)(?:[\/_.-]|$)|(?:^|\/)(?:hack|docs?)\//i;
+var commentLine98 = /^\s*(?:#|\/\/|\*|\/\*)/;
+var creators = [
+  {
+    cloud: "AWS access key",
+    pattern: /^\s*resource\s+"aws_iam_access_key"|^\s*Type\s*:\s*["']?AWS::IAM::AccessKey\b|"Type"\s*:\s*"AWS::IAM::AccessKey"|\bnew\s+(?:aws\.)?iam\.(?:AccessKey|CfnAccessKey)\s*\(|\baws\.iam\.AccessKey\s*\(|\biam\.NewAccessKey\s*\(|\biam\.(?:AccessKey|CfnAccessKey)\s*\(\s*(?:self|scope|this)\b/
+  },
+  {
+    cloud: "Google Cloud service account key",
+    pattern: /^\s*resource\s+"google_service_account_key"|\bnew\s+gcp\.serviceaccount\.Key\s*\(|\bgcp\.serviceaccount\.Key\s*\(|\bserviceaccount\.NewKey\s*\(/
+  },
+  {
+    cloud: "Azure application secret",
+    pattern: /^\s*resource\s+"azuread_(?:application|service_principal)_password"|\bnew\s+azuread\.(?:ApplicationPassword|ServicePrincipalPassword)\s*\(|\bazuread\.(?:ApplicationPassword|ServicePrincipalPassword)\s*\(|\bazuread\.New(?:ApplicationPassword|ServicePrincipalPassword)\s*\(/
+  }
+];
+var longLivedCloudKeyRule = {
+  id: "long-lived-cloud-key",
+  description: "Warns about infrastructure code that creates cloud keys that do not expire: AWS access keys, Google Cloud service account keys, and Azure application secrets, in Terraform, CloudFormation, the CDK, and Pulumi.",
+  run({ files, config: config3 }) {
+    if (!config3.rules.longLivedCloudKey.enabled) {
+      return [];
+    }
+    const testGlobs = config3.rules.missingTests.testGlobs;
+    return files.flatMap((file) => {
+      if (!iacFile.test(file.path) || file.patch === void 0 || ciOrTestSetup30.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob2) => minimatch(file.path, glob2))) {
+        return [];
+      }
+      const found = [];
+      for (const { line, content, added } of patchLines(file.patch)) {
+        if (!added || commentLine98.test(content)) {
+          continue;
+        }
+        const creator = creators.find(({ pattern }) => pattern.test(content));
+        if (creator !== void 0) {
+          found.push({ line, cloud: creator.cloud });
+        }
+      }
+      if (found.length === 0) {
+        return [];
+      }
+      const lineNumbers = found.map(({ line }) => line);
+      const { text, plural } = describeLines(lineNumbers);
+      const clouds = [...new Set(found.map(({ cloud }) => cloud))];
+      return [
+        {
+          ruleId: "long-lived-cloud-key",
+          title: "Long-lived cloud key created",
+          severity: "warning",
+          file: file.path,
+          line: lineNumbers[0],
+          lines: lineNumbers,
+          message: `${text} ${plural ? "create" : "creates"} ${listOf(clouds.map((cloud) => `a${/^[AEIOU]/.test(cloud) ? "n" : ""} ${cloud}`))}, which stays valid for months or years: AWS and Google Cloud keys until someone revokes them, Azure secrets until their end date, two years by default. The secret is kept in the deployment's state, such as Terraform's state file, and usually copied into CI settings and laptops, where a leak goes unnoticed for as long as the key lives.`,
+          recommendation: "Give workloads short-lived credentials instead: IAM roles and OIDC federation for CI on AWS, workload identity federation or attached service accounts on Google Cloud, and managed identities or federated credentials on Azure. If a key cannot be avoided, encrypt it in the state, with `pgp_key` for AWS, rotate it on a schedule, and set an end date on Azure secrets."
+        }
+      ];
+    });
+  }
+};
+
 // src/rules/dependency-risk.ts
 var ecosystemHints = [
   [/package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock/, "Node.js"],
@@ -50983,7 +51049,7 @@ var migrationName = /(?:^|\/)versions\/[^/]+$|(?:^|\/)[Vv]?\d[^/]*$/;
 var rollbackFile = /(?:^|[._/-])down\.sql$|(?:^|\/)U\d[^/]*__[^/]*\.sql$/i;
 var rollbackStart = /^\s*(?:def\s+(?:self\.)?down(?:grade)?\b|(?:(?:public|protected|private|internal|override|static|async|export|function|void)\s+)*[Dd]own\s*\(|(?:module\.)?exports\.down\s*=|down\s*:\s*(?:async\s*)?(?:function\b|\()|func\s+(?:[Dd]own\w*|\w*Down\w*)\s*\()|^\s*--\s*(?:\+(?:goose|migrate)\s+down|migrate:down)\b/i;
 var forwardStart = /^\s*(?:def\s+(?:self\.)?(?:up(?:grade)?|change)\b|(?:(?:public|protected|private|internal|override|static|async|export|function|void)\s+)*[Uu]p\s*\(|(?:module\.)?exports\.up\s*=|up\s*:\s*(?:async\s*)?(?:function\b|\()|func\s+(?:[Uu]p\w*|\w*Up\w*)\s*\()|^\s*--\s*(?:\+(?:goose|migrate)\s+up|migrate:up)\b/i;
-var commentLine98 = /^\s*(?:--|#|\/\/|\/\*|\*)/;
+var commentLine99 = /^\s*(?:--|#|\/\/|\/\*|\*)/;
 var operationDefinition = /^\s*(?:class|def|module|raise|throw)\s/;
 var definition3 = /^(\s*)(?:(?:public|protected|private|internal|override|static|async|export|void)\s+)*(?:def\s+(?:self\.)?|function\s+|func\s+(?:\([^)]*\)\s*)?)(\w+)/;
 var destructiveMigrationRule = {
@@ -51041,7 +51107,7 @@ function findChanges(path5, patch) {
     if (sql) {
       ({ code: code4, inBlockComment } = stripSqlComments(content, inBlockComment));
     }
-    if (!added || rollbackIndent !== void 0 || commentLine98.test(code4) || operationDefinition.test(code4)) {
+    if (!added || rollbackIndent !== void 0 || commentLine99.test(code4) || operationDefinition.test(code4)) {
       continue;
     }
     for (const { kind, pattern } of kinds) {
@@ -51138,7 +51204,7 @@ var csrf = {
   ]
 };
 var checks = [tls, token, csrf];
-var commentLine99 = /^\s*(?:#|\/\/|\/\*|\*)/;
+var commentLine100 = /^\s*(?:#|\/\/|\/\*|\*)/;
 var importLine2 = /^\s*(?:from\s+[\w.]+\s+import|import)\b/;
 var definitionLine3 = /^\s*(?:func\s|(?:(?:public|protected|private|internal|abstract|final|static|sealed|open|data)\s+)*(?:class|interface|enum|record|object)\s+\w)/;
 var documentation77 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
@@ -51155,7 +51221,7 @@ var disabledSecurityCheckRule = {
         return [];
       }
       const found = addedLines(file.patch).flatMap(
-        ({ line, content }) => commentLine99.test(content) || importLine2.test(content) || definitionLine3.test(content) ? [] : checksIn(content).map((check) => ({ line, check }))
+        ({ line, content }) => commentLine100.test(content) || importLine2.test(content) || definitionLine3.test(content) ? [] : checksIn(content).map((check) => ({ line, check }))
       );
       if (found.length === 0) {
         return [];
@@ -52951,7 +53017,7 @@ var kinds2 = [
 var capabilityKind = kinds2[1];
 var capabilityItem = /^\s*-\s*["']?(?:CAP_)?(?:ALL|SYS_ADMIN)["']?\s*(?:#.*)?$/;
 var mappingKey = /^\s*([\w-]+)\s*:\s*(?:#.*)?$/;
-var commentLine100 = /^\s*#/;
+var commentLine101 = /^\s*#/;
 var documentation78 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var privilegedContainerRule = {
   id: "privileged-container",
@@ -52995,7 +53061,7 @@ function findSettings2(patch) {
     if (startsHunk) {
       listKey2 = "";
     }
-    if (commentLine100.test(content)) {
+    if (commentLine101.test(content)) {
       continue;
     }
     const key3 = mappingKey.exec(content)?.[1];
@@ -53029,7 +53095,7 @@ var labels20 = {
 };
 var dockerfile = /(?:^|\/)(?:(?:Dockerfile|Containerfile)(?:\.[\w.-]{1,100})?|[\w.-]{1,100}\.(?:dockerfile|containerfile))$/i;
 var instruction = /^\s*([A-Za-z]{2,11})\s+(.*)$/;
-var commentLine101 = /^\s*#/;
+var commentLine102 = /^\s*#/;
 var secretWords3 = /* @__PURE__ */ new Set(["password", "passwd", "secret", "token", "apikey", "credential", "credentials"]);
 var secretPairs3 = [
   ["api", "key"],
@@ -53105,7 +53171,7 @@ function readInstructions(patch) {
     if (startsHunk) {
       current = void 0;
     }
-    if (commentLine101.test(content)) {
+    if (commentLine102.test(content)) {
       continue;
     }
     const continues = /\\\s*$/.test(content);
@@ -53195,7 +53261,7 @@ var settings29 = [
   }
 ];
 var allowsEverything = settings29[0];
-var commentLine102 = /^\s*(?:#|\/\/)/;
+var commentLine103 = /^\s*(?:#|\/\/)/;
 var effect2 = /\b[Ee]ffect["']?\s*[=:]\s*["']?(Allow|Deny)\b/;
 var statementReach = 15;
 var insecureInfrastructureRule = {
@@ -53236,7 +53302,7 @@ var insecureInfrastructureRule = {
 function findSettings3(lines, terraform2) {
   const found = [];
   for (const [index, { line, content, added }] of lines.entries()) {
-    if (!added || commentLine102.test(content)) {
+    if (!added || commentLine103.test(content)) {
       continue;
     }
     for (const setting of settings29) {
@@ -53295,7 +53361,7 @@ var wildcard = /^["']?\*["']?$/;
 var clusterAdmin = /^\s*name\s*:\s*["']?cluster-admin["']?\s*(?:#.*)?$/;
 var everyone = /^\s*(?:-\s+)?name\s*:\s*["']?system:(?:anonymous|unauthenticated|authenticated)["']?\s*(?:#.*)?$/;
 var escalationVerbs = /* @__PURE__ */ new Set(["escalate", "bind", "impersonate"]);
-var commentLine103 = /^\s*#/;
+var commentLine104 = /^\s*#/;
 var kubernetesRbacRule = {
   id: "kubernetes-rbac",
   description: "Flags Kubernetes RBAC that binds cluster-admin, grants roles to everyone, or allows every verb or resource.",
@@ -53344,7 +53410,7 @@ function findGrants(patch) {
     if (startsHunk) {
       key3 = void 0;
     }
-    if (commentLine103.test(content) || content.trim() === "") {
+    if (commentLine104.test(content) || content.trim() === "") {
       continue;
     }
     const indent = content.length - content.trimStart().length;
@@ -53399,7 +53465,7 @@ var dockerChmod = /--chmod=([0-7]{1,4}|[ugoa+=,\-rwxXst]{1,50})(?=\s|$)/g;
 var chmodCall = /\b(?:chmod|Chmod|chmodSync|lchmod|fchmod)\s*\(\s*[^,()]{1,300},\s*(0o?[0-7]{3,4})\b/g;
 var shellUmask = /(?:^|[\s;&|(])umask\s+(0{0,4}[0-7]{1,4})(?=\s|$|[;&|)])/g;
 var umaskCall = /\b(?:umask|Umask)\s*\(\s*(0o?[0-7]{0,4}|0)\s*\)/g;
-var commentLine104 = /^\s*(?:#|\/\/|\*|REM\b|::)/i;
+var commentLine105 = /^\s*(?:#|\/\/|\*|REM\b|::)/i;
 var documentation80 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var filePermissionsRule = {
   id: "file-permissions",
@@ -53414,7 +53480,7 @@ var filePermissionsRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine104.test(content) ? kindsIn(content).map((kind) => ({ line, kind })) : []
+        ({ line, content, added }) => added && !commentLine105.test(content) ? kindsIn(content).map((kind) => ({ line, kind })) : []
       );
       if (found.length === 0) {
         return [];
@@ -53510,7 +53576,7 @@ var weakHash = /\bhashlib\.(?:md5|sha1)\s*\(|\bhashlib\.new\(\s*["'](?:md5|sha1)
 var brokenCipher = /\bcreateCipher(?:iv)?\(\s*["'](?:des|des-ede3?|des3|rc4|rc2|bf|blowfish)(?:-[\w-]{1,20})?["']|\bCipher\.getInstance\(\s*"(?:DES|DESede|TripleDES|RC4|ARCFOUR|RC2|Blowfish)\b|\b(?:DES|DES3|ARC4|ARC2|Blowfish)\.new\(|\b(?:des\.New(?:TripleDES)?Cipher|rc4\.NewCipher)\(|\b(?:DES|TripleDES|RC2)\.Create\(/;
 var ecbMode = /\bMODE_ECB\b|(?<!RSA)\/ECB\/|\bcreateCipher(?:iv)?\(\s*["'][\w-]{1,30}-ecb["']|\bCipher\.getInstance\(\s*"AES"\s*\)|\bCipherMode\.ECB\b|\bmodes\.ECB\(/;
 var weakRandom = /\bMath\.random\(\)|\brandom\.(?:random|randint|randrange|choice|choices|sample|getrandbits)\(|\brand\(\)|\bmt_rand\(/;
-var commentLine105 = /^\s*(?:#|\/\/|\*|--)/;
+var commentLine106 = /^\s*(?:#|\/\/|\*|--)/;
 var minified = /\.min\.(?:js|mjs|cjs)$/i;
 var maxLineLength72 = 500;
 var documentation81 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
@@ -53527,7 +53593,7 @@ var weakCryptoRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine105.test(content) && content.length <= maxLineLength72 ? kindsIn2(content).map((kind) => ({ line, kind })) : []
+        ({ line, content, added }) => added && !commentLine106.test(content) && content.length <= maxLineLength72 ? kindsIn2(content).map((kind) => ({ line, kind })) : []
       );
       if (found.length === 0) {
         return [];
@@ -53586,7 +53652,7 @@ var settings30 = [
   // Nokogiri and libxml-ruby.
   /\bconfig\.(?:noent|dtdload)\b|\b(?:ParseOptions|Options)::(?:NOENT|DTDLOAD)\b/
 ];
-var commentLine106 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine107 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation82 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var xmlExternalEntitiesRule = {
   id: "xml-external-entities",
@@ -53601,7 +53667,7 @@ var xmlExternalEntitiesRule = {
         return [];
       }
       const lines = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine106.test(content) && settings30.some((pattern) => pattern.test(content)) ? [line] : []
+        ({ line, content, added }) => added && !commentLine107.test(content) && settings30.some((pattern) => pattern.test(content)) ? [line] : []
       );
       if (lines.length === 0) {
         return [];
@@ -53650,7 +53716,7 @@ var patterns = [
 var digest = /\bcreate(?:Hash|Hmac)\b|\bhmac\b|\.digest\s*\(/i;
 var allFields = /^\s*fields\s*=\s*["']__all__["']/;
 var filterSet = /\bFilterSet\b|(?:^|\/)filters?\.py$/;
-var commentLine107 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine108 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation83 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var massAssignmentRule = {
   id: "mass-assignment",
@@ -53667,7 +53733,7 @@ var massAssignmentRule = {
       const lines = patchLines(file.patch);
       const filters = filterSet.test(file.path) || lines.some(({ content }) => filterSet.test(content));
       const found = lines.flatMap(({ line, content, added }) => {
-        if (!added || commentLine107.test(content)) {
+        if (!added || commentLine108.test(content)) {
           return [];
         }
         const kinds3 = patterns.filter(([kind, pattern]) => pattern.test(content) && !(kind === "whole-request" && digest.test(content))).map(([kind]) => kind);
@@ -53923,7 +53989,7 @@ var languages7 = [
     )
   }
 ];
-var commentLine108 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine109 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation84 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var minified2 = /\.min\.(?:js|mjs|cjs)$/i;
 var maxLineLength73 = 1e3;
@@ -53941,7 +54007,7 @@ var redosRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(({ line, content, added }) => {
-        if (!added || commentLine108.test(content) || content.length > maxLineLength73) {
+        if (!added || commentLine109.test(content) || content.length > maxLineLength73) {
           return [];
         }
         const group = language.find(content).map(({ pattern, raw }) => ambiguousGroup(raw ? pattern : unescapeString(pattern))).find((match2) => match2 !== void 0);
@@ -53994,7 +54060,7 @@ var patterns2 = [
   // `iex (iwr ...)`, `iex ((New-Object Net.WebClient).DownloadString(...))`
   new RegExp(String.raw`\b(?:iex|Invoke-Expression)\s*\(+\s*(?:New-Object\b[^)]{0,200}\)\.)?${downloader}\b`, "i")
 ];
-var commentLine109 = /^\s*(?:#|\/\/|REM\b|::)/i;
+var commentLine110 = /^\s*(?:#|\/\/|REM\b|::)/i;
 var documentation85 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var firstUrl2 = /\b(https?):\/\/([^\s"'|)/:\\]+)/i;
 var remoteScriptRule = {
@@ -54058,7 +54124,7 @@ function commands3(patch) {
     if (startsHunk) {
       flush();
     }
-    if (commentLine109.test(content)) {
+    if (commentLine110.test(content)) {
       continue;
     }
     const continues = /\\\s*$/.test(content);
@@ -54812,7 +54878,7 @@ var languageStrings = [
   [/\.php$/i, /"[^"]*\$[a-zA-Z_]|"\s*\.\s*\$|\$\w+\s*\.\s*"/],
   [/\.cs$/i, /\$@?"[^"]*\{/]
 ];
-var commentLine110 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine111 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation88 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var sqlInjectionRule = {
   id: "sql-injection",
@@ -54854,7 +54920,7 @@ function findBuiltSql(patch, patterns3) {
     if (startsHunk) {
       pendingCall = void 0;
     }
-    if (commentLine110.test(content)) {
+    if (commentLine111.test(content)) {
       continue;
     }
     const call = sqlCall.exec(content) ?? sqlVariable.exec(content);
@@ -55071,6 +55137,7 @@ var defaultRules = [
   openProxyRule,
   webviewJsBridgeRule,
   remoteShellNoAuthRule,
+  longLivedCloudKeyRule,
   sqlInjectionRule,
   insecureWebConfigRule,
   weakCryptoRule,
@@ -55560,6 +55627,7 @@ var ruleAreas = {
   "open-proxy": "infrastructure",
   "webview-js-bridge": "code",
   "remote-shell-no-auth": "infrastructure",
+  "long-lived-cloud-key": "secrets",
   "disabled-security-check": "code",
   "hidden-unicode": "code",
   "blanket-suppression": "code",
@@ -55709,6 +55777,7 @@ var ruleQuestions = {
   "open-proxy": "Which clients may use this proxy, and is everyone else denied?",
   "webview-js-bridge": "Which pages can reach the WebView's JavaScript bridge, and are they all trusted and served over HTTPS?",
   "remote-shell-no-auth": "Who can reach this shell, editor, or desktop, and what login stands in front of it?",
+  "long-lived-cloud-key": "Could this workload use a role or federated identity instead of a key that does not expire?",
   "disabled-security-check": "Is turning off each security check intended, and limited to where it is needed?",
   "hidden-unicode": "Do the lines with hidden characters do what they appear to do?",
   "blanket-suppression": "Can the blanket suppressions name the rules they skip?",
@@ -55862,6 +55931,7 @@ var ruleSections = {
   "open-proxy": "Open Forward Proxies",
   "webview-js-bridge": "WebView JavaScript Bridges",
   "remote-shell-no-auth": "Remote Shells Without a Login",
+  "long-lived-cloud-key": "Long-Lived Cloud Keys",
   "sql-injection": "SQL Injection",
   "insecure-web-config": "Insecure Web Configuration",
   "weak-crypto": "Weak Cryptography",
