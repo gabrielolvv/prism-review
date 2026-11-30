@@ -2,6 +2,12 @@
 
 All notable changes to Prism Review are documented in this file.
 
+## 0.170.0 - 2026-11-30
+
+### Added
+
+- `gcp-default-service-account` rule: warns about Google Cloud VMs and GKE nodes that run as Compute Engine's default service account, which projects grant Editor, with the `cloud-platform` scope, so anyone who takes over the machine or reaches its metadata server gets a token for most of the project. It reads Terraform instances, instance templates, and GKE node configurations, and `gcloud` create commands. Dedicated service accounts, narrower scopes, comments, and examples are not reported. On 805 Terraform files from GitHub's code search, it reports 182 in 146 repositories.
+
 ## 0.169.0 - 2026-11-30
 
 ### Added
