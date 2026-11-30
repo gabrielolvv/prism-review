@@ -2,6 +2,12 @@
 
 All notable changes to Prism Review are documented in this file.
 
+## 0.168.0 - 2026-11-30
+
+### Added
+
+- `allow-all-network-policy` rule: warns about Kubernetes network and service mesh policies that allow all traffic and so undo a default deny and the narrower policies beside them: NetworkPolicies with `podSelector: {}` and an empty ingress rule, Istio ALLOW AuthorizationPolicies with an empty rule, and Cilium policies that open every endpoint to `world` or `all`. Policies that name sources, single-workload policies, Istio DENY policies, and example, test, and local clusters are not reported. On 1,438 manifests from GitHub's code search, it reports 61 in 56 repositories.
+
 ## 0.167.0 - 2026-11-30
 
 ### Added
