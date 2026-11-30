@@ -113,6 +113,7 @@ export const ruleIds: readonly string[] = [
   "ingress-snippet-annotations",
   "spoofable-bot-check",
   "workflow-all-secrets",
+  "nginx-config-risk",
   "sql-injection",
   "insecure-web-config",
   "weak-crypto",

@@ -141,6 +141,7 @@ export const ruleAreas: Readonly<Record<string, Area>> = {
   "ingress-snippet-annotations": "infrastructure",
   "spoofable-bot-check": "supply-chain",
   "workflow-all-secrets": "supply-chain",
+  "nginx-config-risk": "infrastructure",
   "disabled-security-check": "code",
   "hidden-unicode": "code",
   "blanket-suppression": "code",
