@@ -147,6 +147,7 @@ export const ruleAreas: Readonly<Record<string, Area>> = {
   "remote-shell-no-auth": "infrastructure",
   "long-lived-cloud-key": "secrets",
   "allow-all-network-policy": "infrastructure",
+  "cognito-guest-access": "infrastructure",
   "disabled-security-check": "code",
   "hidden-unicode": "code",
   "blanket-suppression": "code",

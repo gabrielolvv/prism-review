@@ -110,6 +110,7 @@ import { webviewJsBridgeRule } from "./webview-js-bridge.js";
 import { remoteShellNoAuthRule } from "./remote-shell-no-auth.js";
 import { longLivedCloudKeyRule } from "./long-lived-cloud-key.js";
 import { allowAllNetworkPolicyRule } from "./allow-all-network-policy.js";
+import { cognitoGuestAccessRule } from "./cognito-guest-access.js";
 import { dependencyRiskRule } from "./dependency-risk.js";
 import { destructiveMigrationRule } from "./destructive-migration.js";
 import { disabledSecurityCheckRule } from "./disabled-security-check.js";
@@ -263,6 +264,7 @@ export const defaultRules: Rule[] = [
   remoteShellNoAuthRule,
   longLivedCloudKeyRule,
   allowAllNetworkPolicyRule,
+  cognitoGuestAccessRule,
   sqlInjectionRule,
   insecureWebConfigRule,
   weakCryptoRule,
