@@ -1110,6 +1110,12 @@ import {
   testGcpDefaultServiceAccountSkipsTestsAndCanBeDisabled
 } from "./unit/gcp-default-service-account.test.js";
 import {
+  testLongLivedServiceAccountTokenReadsEachForm,
+  testLongLivedServiceAccountTokenReportsOneFindingPerFile,
+  testLongLivedServiceAccountTokenSkipsLookupsAndShortTokens,
+  testLongLivedServiceAccountTokenSkipsTestsAndCanBeDisabled
+} from "./unit/long-lived-service-account-token.test.js";
+import {
   testConfigChangeReportsExtendedFiles,
   testParseExtendsReadsBothForms,
   testResolveConfigLimitsTheDepth,
@@ -1898,6 +1904,10 @@ const tests: Array<[string, Test]> = [
   ["gcp-default-service-account reads each form", testGcpDefaultServiceAccountReadsEachForm],
   ["gcp-default-service-account skips dedicated accounts", testGcpDefaultServiceAccountSkipsDedicatedAccounts],
   ["gcp-default-service-account skips tests and can be disabled", testGcpDefaultServiceAccountSkipsTestsAndCanBeDisabled],
+  ["long-lived-service-account-token reports one finding per file", testLongLivedServiceAccountTokenReportsOneFindingPerFile],
+  ["long-lived-service-account-token reads each form", testLongLivedServiceAccountTokenReadsEachForm],
+  ["long-lived-service-account-token skips lookups and short tokens", testLongLivedServiceAccountTokenSkipsLookupsAndShortTokens],
+  ["long-lived-service-account-token skips tests and can be disabled", testLongLivedServiceAccountTokenSkipsTestsAndCanBeDisabled],
   ["text output lists findings by severity", testRenderTextListsFindingsBySeverity],
   ["text output shows info findings when asked", testRenderTextShowsInfoFindingsWhenAsked],
   ["text output is colored only when asked", testRenderTextColorsOnlyWhenAsked],

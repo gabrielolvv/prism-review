@@ -121,6 +121,7 @@ export const ruleIds: readonly string[] = [
   "allow-all-network-policy",
   "cognito-guest-access",
   "gcp-default-service-account",
+  "long-lived-service-account-token",
   "sql-injection",
   "insecure-web-config",
   "weak-crypto",
