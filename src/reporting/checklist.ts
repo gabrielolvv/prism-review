@@ -135,6 +135,7 @@ export const ruleQuestions: Readonly<Record<string, string>> = {
   "browser-secret-key": "Has this API key been rotated, and do API calls now go through a backend?",
   "ingress-snippet-annotations": "Who can create Ingresses for this controller, and do they need raw NGINX snippets?",
   "spoofable-bot-check": "Does the workflow check who opened the pull request, not just who triggered the run?",
+  "workflow-all-secrets": "Does each step receive only the secrets it needs, by name?",
   "disabled-security-check": "Is turning off each security check intended, and limited to where it is needed?",
   "hidden-unicode": "Do the lines with hidden characters do what they appear to do?",
   "blanket-suppression": "Can the blanket suppressions name the rules they skip?",

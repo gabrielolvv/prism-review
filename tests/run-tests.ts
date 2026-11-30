@@ -1056,6 +1056,12 @@ import {
   testSpoofableBotCheckSkipsExamplesAndCanBeDisabled
 } from "./unit/spoofable-bot-check.test.js";
 import {
+  testWorkflowAllSecretsReadsEachForm,
+  testWorkflowAllSecretsReportsOneFindingPerFile,
+  testWorkflowAllSecretsSkipsExamplesAndCanBeDisabled,
+  testWorkflowAllSecretsSkipsNamedSecrets
+} from "./unit/workflow-all-secrets.test.js";
+import {
   testConfigChangeReportsExtendedFiles,
   testParseExtendsReadsBothForms,
   testResolveConfigLimitsTheDepth,
@@ -1808,6 +1814,10 @@ const tests: Array<[string, Test]> = [
   ["spoofable-bot-check reads each form", testSpoofableBotCheckReadsEachForm],
   ["spoofable-bot-check skips author checks and unprivileged triggers", testSpoofableBotCheckSkipsAuthorChecksAndUnprivilegedTriggers],
   ["spoofable-bot-check skips examples and can be disabled", testSpoofableBotCheckSkipsExamplesAndCanBeDisabled],
+  ["workflow-all-secrets reports one finding per file", testWorkflowAllSecretsReportsOneFindingPerFile],
+  ["workflow-all-secrets reads each form", testWorkflowAllSecretsReadsEachForm],
+  ["workflow-all-secrets skips named secrets", testWorkflowAllSecretsSkipsNamedSecrets],
+  ["workflow-all-secrets skips examples and can be disabled", testWorkflowAllSecretsSkipsExamplesAndCanBeDisabled],
   ["text output lists findings by severity", testRenderTextListsFindingsBySeverity],
   ["text output shows info findings when asked", testRenderTextShowsInfoFindingsWhenAsked],
   ["text output is colored only when asked", testRenderTextColorsOnlyWhenAsked],

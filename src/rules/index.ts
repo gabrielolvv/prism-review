@@ -103,6 +103,7 @@ import { productionSourceMapRule } from "./production-source-map.js";
 import { browserSecretKeyRule } from "./browser-secret-key.js";
 import { ingressSnippetAnnotationsRule } from "./ingress-snippet-annotations.js";
 import { spoofableBotCheckRule } from "./spoofable-bot-check.js";
+import { workflowAllSecretsRule } from "./workflow-all-secrets.js";
 import { dependencyRiskRule } from "./dependency-risk.js";
 import { destructiveMigrationRule } from "./destructive-migration.js";
 import { disabledSecurityCheckRule } from "./disabled-security-check.js";
@@ -249,6 +250,7 @@ export const defaultRules: Rule[] = [
   browserSecretKeyRule,
   ingressSnippetAnnotationsRule,
   spoofableBotCheckRule,
+  workflowAllSecretsRule,
   sqlInjectionRule,
   insecureWebConfigRule,
   weakCryptoRule,
