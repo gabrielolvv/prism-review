@@ -196,6 +196,7 @@ This roadmap is intentionally staged so the project grows like a real developer 
 - Kubernetes service account tokens that do not expire, from token Secrets or a long `kubectl create token --duration` (0.171.0).
 - MQTT brokers open to anonymous clients, in Mosquitto, EMQX, VerneMQ, and RabbitMQ (0.172.0).
 - Remote debuggers reachable over the network: JDWP, debugpy, Delve, Ruby debuggers, and Xdebug connect-back (0.173.0).
+- File shares open to anyone: NFS exports to every host, Samba guest shares, and anonymous FTP (0.174.0).
 
 ## Later
 
