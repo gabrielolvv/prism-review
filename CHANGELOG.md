@@ -2,6 +2,12 @@
 
 All notable changes to Prism Review are documented in this file.
 
+## 0.173.0 - 2026-11-30
+
+### Added
+
+- `remote-debugger-exposed` rule: flags debuggers that listen on every network interface, or connect to whoever asks, outside development setups. Debugger protocols have no login, so whoever attaches can run code in the process and read its secrets. It reads JDWP with `server=y` and `address=*:port` or `0.0.0.0`, debugpy and ptvsd on `0.0.0.0`, Delve headless with `--listen=:2345`, Ruby's `rdbg` and `rdebug-ide` on `0.0.0.0`, and Xdebug's `discover_client_host` and `remote_connect_back`. Localhost bindings, debug and development setups, Maven and Gradle runs, debugpy behind a debug flag, examples, and tests are skipped. On 6,842 files from GitHub's code search it reports 1,449 in 1,194 repositories.
+
 ## 0.172.0 - 2026-11-30
 
 ### Added
