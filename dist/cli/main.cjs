@@ -15476,6 +15476,7 @@ var ruleIds = [
   "terraform-sensitive-value",
   "release-cache-poisoning",
   "production-source-map",
+  "browser-secret-key",
   "sql-injection",
   "insecure-web-config",
   "weak-crypto",
@@ -15928,6 +15929,9 @@ var prismConfigSchema = object({
       enabled: boolean2().default(true)
     }).prefault({}),
     productionSourceMap: object({
+      enabled: boolean2().default(true)
+    }).prefault({}),
+    browserSecretKey: object({
       enabled: boolean2().default(true)
     }).prefault({}),
     plaintextCredentials: object({
@@ -29127,6 +29131,90 @@ var productionSourceMapRule = {
   }
 };
 
+// src/rules/browser-secret-key.ts
+var scriptFile = /\.(?:[cm]?[jt]sx?|vue|svelte|astro)$/i;
+var ciOrTestSetup24 = /(?:^|[\/_.-])(?:e2e|integ|tests?|spec|__tests__|fixtures?|examples?|samples?|demos?|playground|storybook|mocks?|docs?)(?:[\/_.-]|$)|(?:^|\/)(?:hack|\.storybook)\//i;
+var serverPath = /(?:^|\/)(?:pages\/api|app\/(?:[^/]+\/)*api|api|server|servers|backend|functions|netlify\/functions|supabase\/functions|workers?|lambda|routes\/api|cli|scripts?|bin)\/|\.server\.[cm]?[jt]sx?$|(?:^|\/)route\.[cm]?[jt]s$|(?:^|\/)(?:\+server|hooks\.server)\.[jt]s$|(?:^|\/)middleware\.[jt]s$/i;
+var commentLine90 = /^\s*(?:\/\/|\*|\/\*)/;
+var allowBrowser = /\bdangerouslyAllowBrowser\s*:\s*(?:true|!0)\b/;
+var apiKeySetting = /\b(?:apiKey|api_key|authToken|bearerToken)\s*:\s*([^,}\n]+)/;
+var publicVariable = /\b(?:NEXT_PUBLIC|VITE|REACT_APP|EXPO_PUBLIC|NUXT_PUBLIC|NUXT_ENV|GATSBY|VUE_APP|PUBLIC)_\w+/;
+var literalKey = /^\s*["'`][\w-]{20,}["'`]\s*$/;
+var placeholder5 = /your|x{4,}|placeholder|example|here|dummy|insert|replace|fake|enter/i;
+var environmentVariable = /\b(?:process\.env|import\.meta\.env|Deno\.env)\b/;
+function optionsAround(lines, index) {
+  let start = index;
+  for (let position = index; position >= Math.max(0, index - 15); position -= 1) {
+    start = position;
+    if (/\bnew\s+\w+|\bcreate\w*\s*\(|\b\w+\s*\(\s*\{/.test(lines[position]?.content ?? "")) {
+      break;
+    }
+  }
+  return lines.slice(start, index + 15).map(({ content }) => content).join("\n");
+}
+function exposedKeys(lines) {
+  const found = [];
+  const text = lines.map(({ content }) => content).join("\n");
+  lines.forEach(({ line, content, added }, index) => {
+    if (!added || commentLine90.test(content) || !allowBrowser.test(content)) {
+      return;
+    }
+    const options = optionsAround(lines, index);
+    let source2 = apiKeySetting.exec(options)?.[1]?.trim().replace(/,$/, "");
+    if (source2 !== void 0 && /^[A-Za-z_$][\w$]*$/.test(source2)) {
+      const assigned = new RegExp(`\\b(?:const|let|var)\\s+${source2.replace(/\$/g, "\\$")}\\s*(?::[^=]+)?=\\s*([^;\\n]+)`).exec(text)?.[1];
+      source2 = assigned ?? source2;
+    }
+    if (source2 === void 0) {
+      return;
+    }
+    if (publicVariable.test(source2) || literalKey.test(source2) && !placeholder5.test(source2)) {
+      found.push({ line, source: publicVariable.exec(source2)?.[0] ?? "a key written in the code", high: true });
+    } else if (environmentVariable.test(source2)) {
+      found.push({ line, source: /(?:process\.env|import\.meta\.env)\.?\[?["']?(\w+)/.exec(source2)?.[1] ?? "an environment variable", high: false });
+    }
+  });
+  return found;
+}
+var browserSecretKeyRule = {
+  id: "browser-secret-key",
+  description: "Flags API clients, such as OpenAI's and Anthropic's, allowed in the browser with `dangerouslyAllowBrowser: true` and given a key from a public build variable, a literal, or another environment variable, which ships the key to every visitor.",
+  run({ files, config: config3 }) {
+    if (!config3.rules.browserSecretKey.enabled) {
+      return [];
+    }
+    const testGlobs = config3.rules.missingTests.testGlobs;
+    return files.flatMap((file) => {
+      if (!scriptFile.test(file.path) || file.patch === void 0 || /(?:^|\/)node_modules\//.test(file.path) || /\.d\.[cm]?ts$/i.test(file.path) || ciOrTestSetup24.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
+        return [];
+      }
+      if (serverPath.test(file.path)) {
+        return [];
+      }
+      const found = exposedKeys(patchLines(file.patch));
+      if (found.length === 0) {
+        return [];
+      }
+      const lineNumbers = [...new Set(found.map(({ line }) => line))].sort((left, right) => left - right);
+      const { text, plural } = describeLines(lineNumbers);
+      const high3 = found.some((entry3) => entry3.high);
+      const sources2 = [...new Set(found.map(({ source: source2 }) => source2.includes(" ") ? source2 : `\`${source2}\``))];
+      return [
+        {
+          ruleId: "browser-secret-key",
+          title: "Secret API key sent to the browser",
+          severity: high3 ? "high" : "warning",
+          file: file.path,
+          line: lineNumbers[0],
+          lines: lineNumbers,
+          message: `${text} ${plural ? "allow" : "allows"} an API client in the browser with \`dangerouslyAllowBrowser: true\` and ${plural ? "give" : "gives"} it ${sources2.join(" and ")}. ${high3 ? "The key is built into the JavaScript that every visitor downloads, so anyone can copy it and spend on the account, read its data, or use its quota." : "If the bundler inlines this variable, the key ships to every visitor; if it does not, the client has no key in the browser."}`,
+          recommendation: "Keep secret keys on the server: call the API from a backend route or edge function that checks the user, and have the browser call that route. For browser-only apps, ask each user for their own key, or use short-lived tokens such as OpenAI's ephemeral Realtime keys."
+        }
+      ];
+    });
+  }
+};
+
 // src/rules/dependency-risk.ts
 var ecosystemHints = [
   [/package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock/, "Node.js"],
@@ -29194,7 +29282,7 @@ var migrationName = /(?:^|\/)versions\/[^/]+$|(?:^|\/)[Vv]?\d[^/]*$/;
 var rollbackFile = /(?:^|[._/-])down\.sql$|(?:^|\/)U\d[^/]*__[^/]*\.sql$/i;
 var rollbackStart = /^\s*(?:def\s+(?:self\.)?down(?:grade)?\b|(?:(?:public|protected|private|internal|override|static|async|export|function|void)\s+)*[Dd]own\s*\(|(?:module\.)?exports\.down\s*=|down\s*:\s*(?:async\s*)?(?:function\b|\()|func\s+(?:[Dd]own\w*|\w*Down\w*)\s*\()|^\s*--\s*(?:\+(?:goose|migrate)\s+down|migrate:down)\b/i;
 var forwardStart = /^\s*(?:def\s+(?:self\.)?(?:up(?:grade)?|change)\b|(?:(?:public|protected|private|internal|override|static|async|export|function|void)\s+)*[Uu]p\s*\(|(?:module\.)?exports\.up\s*=|up\s*:\s*(?:async\s*)?(?:function\b|\()|func\s+(?:[Uu]p\w*|\w*Up\w*)\s*\()|^\s*--\s*(?:\+(?:goose|migrate)\s+up|migrate:up)\b/i;
-var commentLine90 = /^\s*(?:--|#|\/\/|\/\*|\*)/;
+var commentLine91 = /^\s*(?:--|#|\/\/|\/\*|\*)/;
 var operationDefinition = /^\s*(?:class|def|module|raise|throw)\s/;
 var definition3 = /^(\s*)(?:(?:public|protected|private|internal|override|static|async|export|void)\s+)*(?:def\s+(?:self\.)?|function\s+|func\s+(?:\([^)]*\)\s*)?)(\w+)/;
 var destructiveMigrationRule = {
@@ -29252,7 +29340,7 @@ function findChanges(path2, patch) {
     if (sql) {
       ({ code: code4, inBlockComment } = stripSqlComments(content, inBlockComment));
     }
-    if (!added || rollbackIndent !== void 0 || commentLine90.test(code4) || operationDefinition.test(code4)) {
+    if (!added || rollbackIndent !== void 0 || commentLine91.test(code4) || operationDefinition.test(code4)) {
       continue;
     }
     for (const { kind, pattern } of kinds) {
@@ -29349,7 +29437,7 @@ var csrf = {
   ]
 };
 var checks = [tls, token, csrf];
-var commentLine91 = /^\s*(?:#|\/\/|\/\*|\*)/;
+var commentLine92 = /^\s*(?:#|\/\/|\/\*|\*)/;
 var importLine2 = /^\s*(?:from\s+[\w.]+\s+import|import)\b/;
 var definitionLine3 = /^\s*(?:func\s|(?:(?:public|protected|private|internal|abstract|final|static|sealed|open|data)\s+)*(?:class|interface|enum|record|object)\s+\w)/;
 var documentation74 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
@@ -29366,7 +29454,7 @@ var disabledSecurityCheckRule = {
         return [];
       }
       const found = addedLines(file.patch).flatMap(
-        ({ line, content }) => commentLine91.test(content) || importLine2.test(content) || definitionLine3.test(content) ? [] : checksIn(content).map((check) => ({ line, check }))
+        ({ line, content }) => commentLine92.test(content) || importLine2.test(content) || definitionLine3.test(content) ? [] : checksIn(content).map((check) => ({ line, check }))
       );
       if (found.length === 0) {
         return [];
@@ -31224,7 +31312,7 @@ var kinds2 = [
 var capabilityKind = kinds2[1];
 var capabilityItem = /^\s*-\s*["']?(?:CAP_)?(?:ALL|SYS_ADMIN)["']?\s*(?:#.*)?$/;
 var mappingKey = /^\s*([\w-]+)\s*:\s*(?:#.*)?$/;
-var commentLine92 = /^\s*#/;
+var commentLine93 = /^\s*#/;
 var documentation75 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var privilegedContainerRule = {
   id: "privileged-container",
@@ -31268,7 +31356,7 @@ function findSettings2(patch) {
     if (startsHunk) {
       listKey2 = "";
     }
-    if (commentLine92.test(content)) {
+    if (commentLine93.test(content)) {
       continue;
     }
     const key2 = mappingKey.exec(content)?.[1];
@@ -31302,7 +31390,7 @@ var labels20 = {
 };
 var dockerfile = /(?:^|\/)(?:(?:Dockerfile|Containerfile)(?:\.[\w.-]{1,100})?|[\w.-]{1,100}\.(?:dockerfile|containerfile))$/i;
 var instruction = /^\s*([A-Za-z]{2,11})\s+(.*)$/;
-var commentLine93 = /^\s*#/;
+var commentLine94 = /^\s*#/;
 var secretWords3 = /* @__PURE__ */ new Set(["password", "passwd", "secret", "token", "apikey", "credential", "credentials"]);
 var secretPairs3 = [
   ["api", "key"],
@@ -31378,7 +31466,7 @@ function readInstructions(patch) {
     if (startsHunk) {
       current = void 0;
     }
-    if (commentLine93.test(content)) {
+    if (commentLine94.test(content)) {
       continue;
     }
     const continues = /\\\s*$/.test(content);
@@ -31468,7 +31556,7 @@ var settings28 = [
   }
 ];
 var allowsEverything = settings28[0];
-var commentLine94 = /^\s*(?:#|\/\/)/;
+var commentLine95 = /^\s*(?:#|\/\/)/;
 var effect2 = /\b[Ee]ffect["']?\s*[=:]\s*["']?(Allow|Deny)\b/;
 var statementReach = 15;
 var insecureInfrastructureRule = {
@@ -31509,7 +31597,7 @@ var insecureInfrastructureRule = {
 function findSettings3(lines, terraform2) {
   const found = [];
   for (const [index, { line, content, added }] of lines.entries()) {
-    if (!added || commentLine94.test(content)) {
+    if (!added || commentLine95.test(content)) {
       continue;
     }
     for (const setting of settings28) {
@@ -31568,7 +31656,7 @@ var wildcard = /^["']?\*["']?$/;
 var clusterAdmin = /^\s*name\s*:\s*["']?cluster-admin["']?\s*(?:#.*)?$/;
 var everyone = /^\s*(?:-\s+)?name\s*:\s*["']?system:(?:anonymous|unauthenticated|authenticated)["']?\s*(?:#.*)?$/;
 var escalationVerbs = /* @__PURE__ */ new Set(["escalate", "bind", "impersonate"]);
-var commentLine95 = /^\s*#/;
+var commentLine96 = /^\s*#/;
 var kubernetesRbacRule = {
   id: "kubernetes-rbac",
   description: "Flags Kubernetes RBAC that binds cluster-admin, grants roles to everyone, or allows every verb or resource.",
@@ -31617,7 +31705,7 @@ function findGrants(patch) {
     if (startsHunk) {
       key2 = void 0;
     }
-    if (commentLine95.test(content) || content.trim() === "") {
+    if (commentLine96.test(content) || content.trim() === "") {
       continue;
     }
     const indent = content.length - content.trimStart().length;
@@ -31672,7 +31760,7 @@ var dockerChmod = /--chmod=([0-7]{1,4}|[ugoa+=,\-rwxXst]{1,50})(?=\s|$)/g;
 var chmodCall = /\b(?:chmod|Chmod|chmodSync|lchmod|fchmod)\s*\(\s*[^,()]{1,300},\s*(0o?[0-7]{3,4})\b/g;
 var shellUmask = /(?:^|[\s;&|(])umask\s+(0{0,4}[0-7]{1,4})(?=\s|$|[;&|)])/g;
 var umaskCall = /\b(?:umask|Umask)\s*\(\s*(0o?[0-7]{0,4}|0)\s*\)/g;
-var commentLine96 = /^\s*(?:#|\/\/|\*|REM\b|::)/i;
+var commentLine97 = /^\s*(?:#|\/\/|\*|REM\b|::)/i;
 var documentation77 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var filePermissionsRule = {
   id: "file-permissions",
@@ -31687,7 +31775,7 @@ var filePermissionsRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine96.test(content) ? kindsIn(content).map((kind) => ({ line, kind })) : []
+        ({ line, content, added }) => added && !commentLine97.test(content) ? kindsIn(content).map((kind) => ({ line, kind })) : []
       );
       if (found.length === 0) {
         return [];
@@ -31783,7 +31871,7 @@ var weakHash = /\bhashlib\.(?:md5|sha1)\s*\(|\bhashlib\.new\(\s*["'](?:md5|sha1)
 var brokenCipher = /\bcreateCipher(?:iv)?\(\s*["'](?:des|des-ede3?|des3|rc4|rc2|bf|blowfish)(?:-[\w-]{1,20})?["']|\bCipher\.getInstance\(\s*"(?:DES|DESede|TripleDES|RC4|ARCFOUR|RC2|Blowfish)\b|\b(?:DES|DES3|ARC4|ARC2|Blowfish)\.new\(|\b(?:des\.New(?:TripleDES)?Cipher|rc4\.NewCipher)\(|\b(?:DES|TripleDES|RC2)\.Create\(/;
 var ecbMode = /\bMODE_ECB\b|(?<!RSA)\/ECB\/|\bcreateCipher(?:iv)?\(\s*["'][\w-]{1,30}-ecb["']|\bCipher\.getInstance\(\s*"AES"\s*\)|\bCipherMode\.ECB\b|\bmodes\.ECB\(/;
 var weakRandom = /\bMath\.random\(\)|\brandom\.(?:random|randint|randrange|choice|choices|sample|getrandbits)\(|\brand\(\)|\bmt_rand\(/;
-var commentLine97 = /^\s*(?:#|\/\/|\*|--)/;
+var commentLine98 = /^\s*(?:#|\/\/|\*|--)/;
 var minified = /\.min\.(?:js|mjs|cjs)$/i;
 var maxLineLength72 = 500;
 var documentation78 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
@@ -31800,7 +31888,7 @@ var weakCryptoRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine97.test(content) && content.length <= maxLineLength72 ? kindsIn2(content).map((kind) => ({ line, kind })) : []
+        ({ line, content, added }) => added && !commentLine98.test(content) && content.length <= maxLineLength72 ? kindsIn2(content).map((kind) => ({ line, kind })) : []
       );
       if (found.length === 0) {
         return [];
@@ -31859,7 +31947,7 @@ var settings29 = [
   // Nokogiri and libxml-ruby.
   /\bconfig\.(?:noent|dtdload)\b|\b(?:ParseOptions|Options)::(?:NOENT|DTDLOAD)\b/
 ];
-var commentLine98 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine99 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation79 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var xmlExternalEntitiesRule = {
   id: "xml-external-entities",
@@ -31874,7 +31962,7 @@ var xmlExternalEntitiesRule = {
         return [];
       }
       const lines = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine98.test(content) && settings29.some((pattern) => pattern.test(content)) ? [line] : []
+        ({ line, content, added }) => added && !commentLine99.test(content) && settings29.some((pattern) => pattern.test(content)) ? [line] : []
       );
       if (lines.length === 0) {
         return [];
@@ -31923,7 +32011,7 @@ var patterns = [
 var digest = /\bcreate(?:Hash|Hmac)\b|\bhmac\b|\.digest\s*\(/i;
 var allFields = /^\s*fields\s*=\s*["']__all__["']/;
 var filterSet = /\bFilterSet\b|(?:^|\/)filters?\.py$/;
-var commentLine99 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine100 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation80 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var massAssignmentRule = {
   id: "mass-assignment",
@@ -31940,7 +32028,7 @@ var massAssignmentRule = {
       const lines = patchLines(file.patch);
       const filters = filterSet.test(file.path) || lines.some(({ content }) => filterSet.test(content));
       const found = lines.flatMap(({ line, content, added }) => {
-        if (!added || commentLine99.test(content)) {
+        if (!added || commentLine100.test(content)) {
           return [];
         }
         const kinds3 = patterns.filter(([kind, pattern]) => pattern.test(content) && !(kind === "whole-request" && digest.test(content))).map(([kind]) => kind);
@@ -32196,7 +32284,7 @@ var languages7 = [
     )
   }
 ];
-var commentLine100 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine101 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation81 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var minified2 = /\.min\.(?:js|mjs|cjs)$/i;
 var maxLineLength73 = 1e3;
@@ -32214,7 +32302,7 @@ var redosRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(({ line, content, added }) => {
-        if (!added || commentLine100.test(content) || content.length > maxLineLength73) {
+        if (!added || commentLine101.test(content) || content.length > maxLineLength73) {
           return [];
         }
         const group = language.find(content).map(({ pattern, raw }) => ambiguousGroup(raw ? pattern : unescapeString(pattern))).find((match2) => match2 !== void 0);
@@ -32267,7 +32355,7 @@ var patterns2 = [
   // `iex (iwr ...)`, `iex ((New-Object Net.WebClient).DownloadString(...))`
   new RegExp(String.raw`\b(?:iex|Invoke-Expression)\s*\(+\s*(?:New-Object\b[^)]{0,200}\)\.)?${downloader}\b`, "i")
 ];
-var commentLine101 = /^\s*(?:#|\/\/|REM\b|::)/i;
+var commentLine102 = /^\s*(?:#|\/\/|REM\b|::)/i;
 var documentation82 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var firstUrl2 = /\b(https?):\/\/([^\s"'|)/:\\]+)/i;
 var remoteScriptRule = {
@@ -32331,7 +32419,7 @@ function commands3(patch) {
     if (startsHunk) {
       flush();
     }
-    if (commentLine101.test(content)) {
+    if (commentLine102.test(content)) {
       continue;
     }
     const continues = /\\\s*$/.test(content);
@@ -33085,7 +33173,7 @@ var languageStrings = [
   [/\.php$/i, /"[^"]*\$[a-zA-Z_]|"\s*\.\s*\$|\$\w+\s*\.\s*"/],
   [/\.cs$/i, /\$@?"[^"]*\{/]
 ];
-var commentLine102 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine103 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation85 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var sqlInjectionRule = {
   id: "sql-injection",
@@ -33127,7 +33215,7 @@ function findBuiltSql(patch, patterns3) {
     if (startsHunk) {
       pendingCall = void 0;
     }
-    if (commentLine102.test(content)) {
+    if (commentLine103.test(content)) {
       continue;
     }
     const call = sqlCall.exec(content) ?? sqlVariable.exec(content);
@@ -33336,6 +33424,7 @@ var defaultRules = [
   terraformSensitiveValueRule,
   releaseCachePoisoningRule,
   productionSourceMapRule,
+  browserSecretKeyRule,
   sqlInjectionRule,
   insecureWebConfigRule,
   weakCryptoRule,
@@ -33942,6 +34031,7 @@ var ruleAreas = {
   "terraform-sensitive-value": "secrets",
   "release-cache-poisoning": "supply-chain",
   "production-source-map": "code",
+  "browser-secret-key": "secrets",
   "disabled-security-check": "code",
   "hidden-unicode": "code",
   "blanket-suppression": "code",
@@ -34118,6 +34208,7 @@ var ruleQuestions = {
   "terraform-sensitive-value": "Are the secrets in these Terraform variables marked sensitive, and were any printed in CI logs rotated?",
   "release-cache-poisoning": "Do the release jobs build from a clean install, without restoring caches?",
   "production-source-map": "Should this production build publish its source maps, or keep them hidden for the error tracker?",
+  "browser-secret-key": "Has this API key been rotated, and do API calls now go through a backend?",
   "disabled-security-check": "Is turning off each security check intended, and limited to where it is needed?",
   "hidden-unicode": "Do the lines with hidden characters do what they appear to do?",
   "blanket-suppression": "Can the blanket suppressions name the rules they skip?",
@@ -34263,6 +34354,7 @@ var ruleSections = {
   "terraform-sensitive-value": "Terraform Sensitive Values",
   "release-cache-poisoning": "Release Cache Poisoning",
   "production-source-map": "Production Source Maps",
+  "browser-secret-key": "Secret Keys in the Browser",
   "sql-injection": "SQL Injection",
   "insecure-web-config": "Insecure Web Configuration",
   "weak-crypto": "Weak Cryptography",
