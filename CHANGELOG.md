@@ -2,6 +2,12 @@
 
 All notable changes to Prism Review are documented in this file.
 
+## 0.169.0 - 2026-11-30
+
+### Added
+
+- `cognito-guest-access` rule: warns about Amazon Cognito identity pools with guest access, which give anyone with the pool's ID, shipped in every client, AWS credentials for the unauthenticated role without signing in. It reads Terraform, CloudFormation and Serverless templates, the CDK, and Amplify's settings, and reports high when a policy in the same file allows every action of a service. Guest access turned off, comments, tests, and examples are not reported. On 1,683 files from GitHub's code search, it reports 541 in 454 repositories, 38 of them high.
+
 ## 0.168.0 - 2026-11-30
 
 ### Added
