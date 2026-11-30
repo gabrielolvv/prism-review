@@ -195,6 +195,7 @@ This roadmap is intentionally staged so the project grows like a real developer 
 - Google Cloud VMs and GKE nodes on the default service account with full scopes (0.170.0).
 - Kubernetes service account tokens that do not expire, from token Secrets or a long `kubectl create token --duration` (0.171.0).
 - MQTT brokers open to anonymous clients, in Mosquitto, EMQX, VerneMQ, and RabbitMQ (0.172.0).
+- Remote debuggers reachable over the network: JDWP, debugpy, Delve, Ruby debuggers, and Xdebug connect-back (0.173.0).
 
 ## Later
 
