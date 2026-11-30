@@ -2,6 +2,12 @@
 
 All notable changes to Prism Review are documented in this file.
 
+## 0.162.0 - 2026-11-30
+
+### Added
+
+- `workflow-all-secrets` rule: warns about GitHub Actions workflows and composite actions that expose every secret at once, with `${{ toJSON(secrets) }}` or `secrets[...]` with a computed name, which makes GitHub send every secret to the runner, so any action or script in the job can read them all. Findings are high when the step also writes the secrets to a file or the log. Named secrets, `secrets` variables in scripts, other contexts as JSON, and example workflows are not reported. On 691 workflows from GitHub's code search, it reports 637 in 534 repositories, 37 of them high.
+
 ## 0.161.0 - 2026-11-30
 
 ### Added
