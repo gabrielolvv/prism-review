@@ -29224,6 +29224,7 @@ var settingsFile6 = /\.(?:ya?ml|json|tf|hcl|sh|bash|tpl|tmpl|toml)$|(?:^|\/)(?:D
 var documentation74 = /\.(?:md|mdx|markdown|rst|txt|adoc|html?)$/i;
 var ciOrTestSetup25 = /(?:^|[\/_.-])(?:e2e|integ|tests?|testdata|fixtures?|examples?|samples?|demos?|kind|minikube|local|dev)(?:[\/_.-]|$)|(?:^|\/)(?:hack|docs?)\//i;
 var commentLine91 = /^\s*(?:#|\/\/|\*)/;
+var checkOrMessage = /\b(?:echo|printf|grep|jq|yq)\b|^\s*(?:\[\[|if\s+\[)/;
 var trueValue = String.raw`["']?(?:true|True|TRUE)["']?`;
 var snippetSetting = new RegExp(
   String.raw`["']?allow-snippet-annotations["']?\s*[:=]\s*${trueValue}|["']?allowSnippetAnnotations["']?\s*[:=]\s*${trueValue}|controller\.allowSnippetAnnotations\s*=\s*true\b|controller\.config\.allow-snippet-annotations\s*=\s*["']?true`
@@ -29235,7 +29236,7 @@ var templateCondition = /\{\{-?\s*(?:if|with)\b/;
 function settings28(lines) {
   const found = [];
   lines.forEach(({ line, content, added }, index) => {
-    if (!added || commentLine91.test(content)) {
+    if (!added || commentLine91.test(content) || checkOrMessage.test(content)) {
       return;
     }
     if (templateCondition.test(lines[index - 1]?.content ?? "")) {
