@@ -15489,6 +15489,7 @@ var ruleIds = [
   "cognito-guest-access",
   "gcp-default-service-account",
   "long-lived-service-account-token",
+  "mqtt-anonymous-access",
   "sql-injection",
   "insecure-web-config",
   "weak-crypto",
@@ -15980,6 +15981,9 @@ var prismConfigSchema = object({
       enabled: boolean2().default(true)
     }).prefault({}),
     longLivedServiceAccountToken: object({
+      enabled: boolean2().default(true)
+    }).prefault({}),
+    mqttAnonymousAccess: object({
       enabled: boolean2().default(true)
     }).prefault({}),
     plaintextCredentials: object({
@@ -18326,10 +18330,10 @@ function findReflections(patch, language) {
     const isTainted = (text) => fromRequest(text) || [...tainted].some(([name, at]) => line - at <= reach5 && new RegExp(`(?<![\\w$.])\\$?${name}(?![\\w$])`).test(text));
     const sink = language.sinks.map((pattern) => pattern.exec(content)).find((match2) => match2 !== null) ?? null;
     if (added && sink !== null && !language.guard.test(content) && !notHtml.test(content)) {
-      const written = content.slice(sink.index + sink[0].length);
+      const written2 = content.slice(sink.index + sink[0].length);
       const isReturn = /^\s*return\b/.test(sink[0]);
-      const isResponse = !isReturn || (inRoute || htmlText.test(written)) && !/^\s*[{[]/.test(written);
-      if (isResponse && !rendered.test(written) && isTainted(written)) {
+      const isResponse = !isReturn || (inRoute || htmlText.test(written2)) && !/^\s*[{[]/.test(written2);
+      if (isResponse && !rendered.test(written2) && isTainted(written2)) {
         found.push(line);
       }
     }
@@ -29152,8 +29156,8 @@ var productionSourceMapRule = {
     }
     const testGlobs = config3.rules.missingTests.testGlobs;
     return files.flatMap((file) => {
-      const configFile4 = [nextConfig2, vueConfig, viteConfig, nuxtConfig, webpackConfig, angularConfig, environmentFile2].some((pattern) => pattern.test(file.path));
-      if (!configFile4 || file.patch === void 0 || /(?:^|\/)node_modules\//.test(file.path) || ciOrTestSetup23.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
+      const configFile5 = [nextConfig2, vueConfig, viteConfig, nuxtConfig, webpackConfig, angularConfig, environmentFile2].some((pattern) => pattern.test(file.path));
+      if (!configFile5 || file.patch === void 0 || /(?:^|\/)node_modules\//.test(file.path) || ciOrTestSetup23.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
         return [];
       }
       const found = settings27(file.path, patchLines(file.patch));
@@ -30192,6 +30196,86 @@ var longLivedServiceAccountTokenRule = {
   }
 };
 
+// src/rules/mqtt-anonymous-access.ts
+var configFile4 = /\.(?:conf|cfg|ya?ml|env|sh|bash|toml|ini|tf|tpl|j2|service)$|(?:^|\/)(?:Dockerfile[^/]*|Containerfile|[^/]*\.dockerfile|\.env[^/]*|entrypoint[^/]*)$/i;
+var ciOrTestSetup35 = /(?:^|[\/_.-])(?:e2e|integ\w*|tests?|testdata|fixtures?|examples?|samples?|demos?|local|dev|devcontainer)(?:[\/_.-]|$)|(?:^|\/)(?:hack|docs?|\.devcontainer)\//i;
+var commentLine103 = /^\s*(?:#|\/\/|;|%)/;
+var mosquitto = /(?:^|[\s"'>]|\\n)allow_anonymous\s+true\s*(?:$|["'`\\#;)|>])/;
+var keyValue2 = /(?:^|[\s"'])(mqtt\.|zone\.external\.|listener\.[\w.]+\.)?allow_anonymous\s*=\s*["']?(?:true|on)\b/;
+var brokerPath = /mqtt|emqx|vernemq|mosquitto|rabbit/i;
+var brokerVariable = /\b(?:EMQX_ALLOW_ANONYMOUS|EMQX_MQTT__ALLOW_ANONYMOUS|DOCKER_VERNEMQ_ALLOW_ANONYMOUS|MOSQUITTO_ALLOW_ANONYMOUS)\b/;
+var variableValue = /\b(?:EMQX_ALLOW_ANONYMOUS|EMQX_MQTT__ALLOW_ANONYMOUS|DOCKER_VERNEMQ_ALLOW_ANONYMOUS|MOSQUITTO_ALLOW_ANONYMOUS)["']?\s*[:=]\s*["']?(?:true|on)\b/;
+var envName2 = /^\s*-?\s*name:\s*["']?(?:EMQX_ALLOW_ANONYMOUS|EMQX_MQTT__ALLOW_ANONYMOUS|DOCKER_VERNEMQ_ALLOW_ANONYMOUS|MOSQUITTO_ALLOW_ANONYMOUS)["']?\s*$/;
+var envValue2 = /^\s*value:\s*["']?(?:true|on)["']?\s*$/;
+var openListener = /(?:^|[\s"'>]|\\n)listener\s+\d+(?:\s+(?:0\.0\.0\.0|::))?\s*(?:["']|\\n|$)/m;
+var localListener = /(?:^|[\s"'>]|\\n)(?:listener\s+\d+\s+(?:127\.0\.0\.1|localhost|::1)\b|bind_address\s+(?:127\.0\.0\.1|localhost|::1)\b)/m;
+var publishedPort = /["'\s-](?:\d{1,3}(?:\.\d{1,3}){3}:)?(?:1883|8883|8083|8084|9001)\s*:\s*(?:1883|8883|8083|8084|9001)\b/;
+var grepCheck = /\bgrep\b/;
+var sedSubstitution2 = /\bs([\/|#,])((?:\\.|(?!\1)[^\\])*)\1((?:\\.|(?!\1)[^\\])*)\1/g;
+function written(content) {
+  if (!/\bsed\b/.test(content) || content.length > 2e3) {
+    return content;
+  }
+  return [...content.matchAll(sedSubstitution2)].map((match2) => ` ${match2[3] ?? ""}`).join("\n");
+}
+function anonymousLines(path2, lines) {
+  const found = [];
+  lines.forEach(({ line, content: raw, added }, index) => {
+    if (!added || commentLine103.test(raw) || grepCheck.test(raw)) {
+      return;
+    }
+    const content = written(raw);
+    const keyValueMatch = keyValue2.exec(content);
+    if (mosquitto.test(content) || keyValueMatch !== null && (keyValueMatch[1] !== void 0 || brokerPath.test(path2)) || brokerVariable.test(content) && variableValue.test(content)) {
+      found.push(line);
+      return;
+    }
+    if (envValue2.test(content) && lines.slice(Math.max(0, index - 2), index).some((earlier) => envName2.test(earlier.content))) {
+      found.push(line);
+    }
+  });
+  return found;
+}
+var mqttAnonymousAccessRule = {
+  id: "mqtt-anonymous-access",
+  description: "Flags MQTT brokers that let clients connect without a login: Mosquitto's `allow_anonymous true`, EMQX's and VerneMQ's `allow_anonymous` settings and container variables, and RabbitMQ's `mqtt.allow_anonymous`.",
+  run({ files, config: config3 }) {
+    if (!config3.rules.mqttAnonymousAccess.enabled) {
+      return [];
+    }
+    const testGlobs = config3.rules.missingTests.testGlobs;
+    return files.flatMap((file) => {
+      if (!configFile4.test(file.path) || file.patch === void 0 || ciOrTestSetup35.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
+        return [];
+      }
+      const lines = patchLines(file.patch);
+      const found = anonymousLines(file.path, lines);
+      if (found.length === 0) {
+        return [];
+      }
+      const text = lines.map(({ content }) => content).join("\n");
+      if (localListener.test(text) && !openListener.test(text) && !publishedPort.test(text)) {
+        return [];
+      }
+      const exposed = openListener.test(text) || publishedPort.test(text);
+      const lineNumbers = [...new Set(found)].sort((left, right) => left - right);
+      const { text: where, plural } = describeLines(lineNumbers);
+      return [
+        {
+          ruleId: "mqtt-anonymous-access",
+          title: "MQTT broker open to anonymous clients",
+          severity: exposed ? "high" : "warning",
+          file: file.path,
+          line: lineNumbers[0],
+          lines: lineNumbers,
+          message: `${where} ${plural ? "let" : "lets"} MQTT clients connect to the broker without a username or password. Anyone who can reach its port can subscribe to every topic the broker's ACL leaves open, reading device data and messages, and publish to them, sending commands to the devices and services that trust the broker${exposed ? ". This file also listens on every interface or publishes an MQTT port" : ""}.`,
+          recommendation: "Set `allow_anonymous false` and give each client its own login, with Mosquitto's `password_file` or client certificates over TLS, and limit each to its topics with an ACL. On EMQX, VerneMQ, and RabbitMQ, turn anonymous access off and use their authentication and authorization. Keep a broker that must stay open on `127.0.0.1` or a private network."
+        }
+      ];
+    });
+  }
+};
+
 // src/rules/dependency-risk.ts
 var ecosystemHints = [
   [/package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock/, "Node.js"],
@@ -30259,7 +30343,7 @@ var migrationName = /(?:^|\/)versions\/[^/]+$|(?:^|\/)[Vv]?\d[^/]*$/;
 var rollbackFile = /(?:^|[._/-])down\.sql$|(?:^|\/)U\d[^/]*__[^/]*\.sql$/i;
 var rollbackStart = /^\s*(?:def\s+(?:self\.)?down(?:grade)?\b|(?:(?:public|protected|private|internal|override|static|async|export|function|void)\s+)*[Dd]own\s*\(|(?:module\.)?exports\.down\s*=|down\s*:\s*(?:async\s*)?(?:function\b|\()|func\s+(?:[Dd]own\w*|\w*Down\w*)\s*\()|^\s*--\s*(?:\+(?:goose|migrate)\s+down|migrate:down)\b/i;
 var forwardStart = /^\s*(?:def\s+(?:self\.)?(?:up(?:grade)?|change)\b|(?:(?:public|protected|private|internal|override|static|async|export|function|void)\s+)*[Uu]p\s*\(|(?:module\.)?exports\.up\s*=|up\s*:\s*(?:async\s*)?(?:function\b|\()|func\s+(?:[Uu]p\w*|\w*Up\w*)\s*\()|^\s*--\s*(?:\+(?:goose|migrate)\s+up|migrate:up)\b/i;
-var commentLine103 = /^\s*(?:--|#|\/\/|\/\*|\*)/;
+var commentLine104 = /^\s*(?:--|#|\/\/|\/\*|\*)/;
 var operationDefinition = /^\s*(?:class|def|module|raise|throw)\s/;
 var definition3 = /^(\s*)(?:(?:public|protected|private|internal|override|static|async|export|void)\s+)*(?:def\s+(?:self\.)?|function\s+|func\s+(?:\([^)]*\)\s*)?)(\w+)/;
 var destructiveMigrationRule = {
@@ -30317,7 +30401,7 @@ function findChanges(path2, patch) {
     if (sql) {
       ({ code: code4, inBlockComment } = stripSqlComments(content, inBlockComment));
     }
-    if (!added || rollbackIndent !== void 0 || commentLine103.test(code4) || operationDefinition.test(code4)) {
+    if (!added || rollbackIndent !== void 0 || commentLine104.test(code4) || operationDefinition.test(code4)) {
       continue;
     }
     for (const { kind, pattern } of kinds) {
@@ -30414,7 +30498,7 @@ var csrf = {
   ]
 };
 var checks = [tls, token, csrf];
-var commentLine104 = /^\s*(?:#|\/\/|\/\*|\*)/;
+var commentLine105 = /^\s*(?:#|\/\/|\/\*|\*)/;
 var importLine2 = /^\s*(?:from\s+[\w.]+\s+import|import)\b/;
 var definitionLine3 = /^\s*(?:func\s|(?:(?:public|protected|private|internal|abstract|final|static|sealed|open|data)\s+)*(?:class|interface|enum|record|object)\s+\w)/;
 var documentation77 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
@@ -30431,7 +30515,7 @@ var disabledSecurityCheckRule = {
         return [];
       }
       const found = addedLines(file.patch).flatMap(
-        ({ line, content }) => commentLine104.test(content) || importLine2.test(content) || definitionLine3.test(content) ? [] : checksIn(content).map((check) => ({ line, check }))
+        ({ line, content }) => commentLine105.test(content) || importLine2.test(content) || definitionLine3.test(content) ? [] : checksIn(content).map((check) => ({ line, check }))
       );
       if (found.length === 0) {
         return [];
@@ -32289,7 +32373,7 @@ var kinds2 = [
 var capabilityKind = kinds2[1];
 var capabilityItem = /^\s*-\s*["']?(?:CAP_)?(?:ALL|SYS_ADMIN)["']?\s*(?:#.*)?$/;
 var mappingKey = /^\s*([\w-]+)\s*:\s*(?:#.*)?$/;
-var commentLine105 = /^\s*#/;
+var commentLine106 = /^\s*#/;
 var documentation78 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var privilegedContainerRule = {
   id: "privileged-container",
@@ -32333,7 +32417,7 @@ function findSettings2(patch) {
     if (startsHunk) {
       listKey2 = "";
     }
-    if (commentLine105.test(content)) {
+    if (commentLine106.test(content)) {
       continue;
     }
     const key2 = mappingKey.exec(content)?.[1];
@@ -32367,7 +32451,7 @@ var labels20 = {
 };
 var dockerfile = /(?:^|\/)(?:(?:Dockerfile|Containerfile)(?:\.[\w.-]{1,100})?|[\w.-]{1,100}\.(?:dockerfile|containerfile))$/i;
 var instruction = /^\s*([A-Za-z]{2,11})\s+(.*)$/;
-var commentLine106 = /^\s*#/;
+var commentLine107 = /^\s*#/;
 var secretWords3 = /* @__PURE__ */ new Set(["password", "passwd", "secret", "token", "apikey", "credential", "credentials"]);
 var secretPairs3 = [
   ["api", "key"],
@@ -32443,7 +32527,7 @@ function readInstructions(patch) {
     if (startsHunk) {
       current = void 0;
     }
-    if (commentLine106.test(content)) {
+    if (commentLine107.test(content)) {
       continue;
     }
     const continues = /\\\s*$/.test(content);
@@ -32533,7 +32617,7 @@ var settings29 = [
   }
 ];
 var allowsEverything = settings29[0];
-var commentLine107 = /^\s*(?:#|\/\/)/;
+var commentLine108 = /^\s*(?:#|\/\/)/;
 var effect2 = /\b[Ee]ffect["']?\s*[=:]\s*["']?(Allow|Deny)\b/;
 var statementReach = 15;
 var insecureInfrastructureRule = {
@@ -32574,7 +32658,7 @@ var insecureInfrastructureRule = {
 function findSettings3(lines, terraform2) {
   const found = [];
   for (const [index, { line, content, added }] of lines.entries()) {
-    if (!added || commentLine107.test(content)) {
+    if (!added || commentLine108.test(content)) {
       continue;
     }
     for (const setting of settings29) {
@@ -32633,7 +32717,7 @@ var wildcard = /^["']?\*["']?$/;
 var clusterAdmin2 = /^\s*name\s*:\s*["']?cluster-admin["']?\s*(?:#.*)?$/;
 var everyone = /^\s*(?:-\s+)?name\s*:\s*["']?system:(?:anonymous|unauthenticated|authenticated)["']?\s*(?:#.*)?$/;
 var escalationVerbs = /* @__PURE__ */ new Set(["escalate", "bind", "impersonate"]);
-var commentLine108 = /^\s*#/;
+var commentLine109 = /^\s*#/;
 var kubernetesRbacRule = {
   id: "kubernetes-rbac",
   description: "Flags Kubernetes RBAC that binds cluster-admin, grants roles to everyone, or allows every verb or resource.",
@@ -32682,7 +32766,7 @@ function findGrants(patch) {
     if (startsHunk) {
       key2 = void 0;
     }
-    if (commentLine108.test(content) || content.trim() === "") {
+    if (commentLine109.test(content) || content.trim() === "") {
       continue;
     }
     const indent = content.length - content.trimStart().length;
@@ -32737,7 +32821,7 @@ var dockerChmod = /--chmod=([0-7]{1,4}|[ugoa+=,\-rwxXst]{1,50})(?=\s|$)/g;
 var chmodCall = /\b(?:chmod|Chmod|chmodSync|lchmod|fchmod)\s*\(\s*[^,()]{1,300},\s*(0o?[0-7]{3,4})\b/g;
 var shellUmask = /(?:^|[\s;&|(])umask\s+(0{0,4}[0-7]{1,4})(?=\s|$|[;&|)])/g;
 var umaskCall = /\b(?:umask|Umask)\s*\(\s*(0o?[0-7]{0,4}|0)\s*\)/g;
-var commentLine109 = /^\s*(?:#|\/\/|\*|REM\b|::)/i;
+var commentLine110 = /^\s*(?:#|\/\/|\*|REM\b|::)/i;
 var documentation80 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var filePermissionsRule = {
   id: "file-permissions",
@@ -32752,7 +32836,7 @@ var filePermissionsRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine109.test(content) ? kindsIn(content).map((kind) => ({ line, kind })) : []
+        ({ line, content, added }) => added && !commentLine110.test(content) ? kindsIn(content).map((kind) => ({ line, kind })) : []
       );
       if (found.length === 0) {
         return [];
@@ -32848,7 +32932,7 @@ var weakHash = /\bhashlib\.(?:md5|sha1)\s*\(|\bhashlib\.new\(\s*["'](?:md5|sha1)
 var brokenCipher = /\bcreateCipher(?:iv)?\(\s*["'](?:des|des-ede3?|des3|rc4|rc2|bf|blowfish)(?:-[\w-]{1,20})?["']|\bCipher\.getInstance\(\s*"(?:DES|DESede|TripleDES|RC4|ARCFOUR|RC2|Blowfish)\b|\b(?:DES|DES3|ARC4|ARC2|Blowfish)\.new\(|\b(?:des\.New(?:TripleDES)?Cipher|rc4\.NewCipher)\(|\b(?:DES|TripleDES|RC2)\.Create\(/;
 var ecbMode = /\bMODE_ECB\b|(?<!RSA)\/ECB\/|\bcreateCipher(?:iv)?\(\s*["'][\w-]{1,30}-ecb["']|\bCipher\.getInstance\(\s*"AES"\s*\)|\bCipherMode\.ECB\b|\bmodes\.ECB\(/;
 var weakRandom = /\bMath\.random\(\)|\brandom\.(?:random|randint|randrange|choice|choices|sample|getrandbits)\(|\brand\(\)|\bmt_rand\(/;
-var commentLine110 = /^\s*(?:#|\/\/|\*|--)/;
+var commentLine111 = /^\s*(?:#|\/\/|\*|--)/;
 var minified = /\.min\.(?:js|mjs|cjs)$/i;
 var maxLineLength72 = 500;
 var documentation81 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
@@ -32865,7 +32949,7 @@ var weakCryptoRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine110.test(content) && content.length <= maxLineLength72 ? kindsIn2(content).map((kind) => ({ line, kind })) : []
+        ({ line, content, added }) => added && !commentLine111.test(content) && content.length <= maxLineLength72 ? kindsIn2(content).map((kind) => ({ line, kind })) : []
       );
       if (found.length === 0) {
         return [];
@@ -32924,7 +33008,7 @@ var settings30 = [
   // Nokogiri and libxml-ruby.
   /\bconfig\.(?:noent|dtdload)\b|\b(?:ParseOptions|Options)::(?:NOENT|DTDLOAD)\b/
 ];
-var commentLine111 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine112 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation82 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var xmlExternalEntitiesRule = {
   id: "xml-external-entities",
@@ -32939,7 +33023,7 @@ var xmlExternalEntitiesRule = {
         return [];
       }
       const lines = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine111.test(content) && settings30.some((pattern) => pattern.test(content)) ? [line] : []
+        ({ line, content, added }) => added && !commentLine112.test(content) && settings30.some((pattern) => pattern.test(content)) ? [line] : []
       );
       if (lines.length === 0) {
         return [];
@@ -32988,7 +33072,7 @@ var patterns = [
 var digest = /\bcreate(?:Hash|Hmac)\b|\bhmac\b|\.digest\s*\(/i;
 var allFields = /^\s*fields\s*=\s*["']__all__["']/;
 var filterSet = /\bFilterSet\b|(?:^|\/)filters?\.py$/;
-var commentLine112 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine113 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation83 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var massAssignmentRule = {
   id: "mass-assignment",
@@ -33005,7 +33089,7 @@ var massAssignmentRule = {
       const lines = patchLines(file.patch);
       const filters = filterSet.test(file.path) || lines.some(({ content }) => filterSet.test(content));
       const found = lines.flatMap(({ line, content, added }) => {
-        if (!added || commentLine112.test(content)) {
+        if (!added || commentLine113.test(content)) {
           return [];
         }
         const kinds3 = patterns.filter(([kind, pattern]) => pattern.test(content) && !(kind === "whole-request" && digest.test(content))).map(([kind]) => kind);
@@ -33261,7 +33345,7 @@ var languages7 = [
     )
   }
 ];
-var commentLine113 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine114 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation84 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var minified2 = /\.min\.(?:js|mjs|cjs)$/i;
 var maxLineLength73 = 1e3;
@@ -33279,7 +33363,7 @@ var redosRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(({ line, content, added }) => {
-        if (!added || commentLine113.test(content) || content.length > maxLineLength73) {
+        if (!added || commentLine114.test(content) || content.length > maxLineLength73) {
           return [];
         }
         const group = language.find(content).map(({ pattern, raw }) => ambiguousGroup(raw ? pattern : unescapeString(pattern))).find((match2) => match2 !== void 0);
@@ -33332,7 +33416,7 @@ var patterns2 = [
   // `iex (iwr ...)`, `iex ((New-Object Net.WebClient).DownloadString(...))`
   new RegExp(String.raw`\b(?:iex|Invoke-Expression)\s*\(+\s*(?:New-Object\b[^)]{0,200}\)\.)?${downloader}\b`, "i")
 ];
-var commentLine114 = /^\s*(?:#|\/\/|REM\b|::)/i;
+var commentLine115 = /^\s*(?:#|\/\/|REM\b|::)/i;
 var documentation85 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var firstUrl2 = /\b(https?):\/\/([^\s"'|)/:\\]+)/i;
 var remoteScriptRule = {
@@ -33396,7 +33480,7 @@ function commands3(patch) {
     if (startsHunk) {
       flush();
     }
-    if (commentLine114.test(content)) {
+    if (commentLine115.test(content)) {
       continue;
     }
     const continues = /\\\s*$/.test(content);
@@ -34150,7 +34234,7 @@ var languageStrings = [
   [/\.php$/i, /"[^"]*\$[a-zA-Z_]|"\s*\.\s*\$|\$\w+\s*\.\s*"/],
   [/\.cs$/i, /\$@?"[^"]*\{/]
 ];
-var commentLine115 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine116 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation88 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var sqlInjectionRule = {
   id: "sql-injection",
@@ -34192,7 +34276,7 @@ function findBuiltSql(patch, patterns3) {
     if (startsHunk) {
       pendingCall = void 0;
     }
-    if (commentLine115.test(content)) {
+    if (commentLine116.test(content)) {
       continue;
     }
     const call = sqlCall.exec(content) ?? sqlVariable.exec(content);
@@ -34414,6 +34498,7 @@ var defaultRules = [
   cognitoGuestAccessRule,
   gcpDefaultServiceAccountRule,
   longLivedServiceAccountTokenRule,
+  mqttAnonymousAccessRule,
   sqlInjectionRule,
   insecureWebConfigRule,
   weakCryptoRule,
@@ -35033,6 +35118,7 @@ var ruleAreas = {
   "cognito-guest-access": "infrastructure",
   "gcp-default-service-account": "infrastructure",
   "long-lived-service-account-token": "secrets",
+  "mqtt-anonymous-access": "infrastructure",
   "disabled-security-check": "code",
   "hidden-unicode": "code",
   "blanket-suppression": "code",
@@ -35222,6 +35308,7 @@ var ruleQuestions = {
   "cognito-guest-access": "Does the app need guest access, and what exactly can the unauthenticated role do?",
   "gcp-default-service-account": "Does this VM have its own service account with only the roles it needs?",
   "long-lived-service-account-token": "Could this client get a short-lived token from the TokenRequest API instead of one that does not expire?",
+  "mqtt-anonymous-access": "Does every client log in to this MQTT broker, with its topics limited by an ACL?",
   "disabled-security-check": "Is turning off each security check intended, and limited to where it is needed?",
   "hidden-unicode": "Do the lines with hidden characters do what they appear to do?",
   "blanket-suppression": "Can the blanket suppressions name the rules they skip?",
@@ -35380,6 +35467,7 @@ var ruleSections = {
   "cognito-guest-access": "Cognito Guest Access",
   "gcp-default-service-account": "Default Google Cloud Service Accounts",
   "long-lived-service-account-token": "Long-Lived Service Account Tokens",
+  "mqtt-anonymous-access": "Anonymous MQTT Brokers",
   "sql-injection": "SQL Injection",
   "insecure-web-config": "Insecure Web Configuration",
   "weak-crypto": "Weak Cryptography",
@@ -36057,7 +36145,7 @@ async function initRepository(options) {
     [workflowPath, workflowYaml(uses)],
     [defaultConfigPath, starterConfig]
   ];
-  const written = [];
+  const written2 = [];
   const skipped = [];
   for (const [path2, content] of files) {
     const target = (0, import_node_path.join)(options.directory, path2);
@@ -36067,9 +36155,9 @@ async function initRepository(options) {
     }
     (0, import_node_fs.mkdirSync)((0, import_node_path.dirname)(target), { recursive: true });
     (0, import_node_fs.writeFileSync)(target, content);
-    written.push(path2);
+    written2.push(path2);
   }
-  return { written, skipped, uses };
+  return { written: written2, skipped, uses };
 }
 async function chooseRef(options) {
   if (options.ref !== void 0) {
