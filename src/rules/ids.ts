@@ -114,6 +114,7 @@ export const ruleIds: readonly string[] = [
   "spoofable-bot-check",
   "workflow-all-secrets",
   "nginx-config-risk",
+  "open-proxy",
   "sql-injection",
   "insecure-web-config",
   "weak-crypto",

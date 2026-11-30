@@ -142,6 +142,7 @@ export const ruleAreas: Readonly<Record<string, Area>> = {
   "spoofable-bot-check": "supply-chain",
   "workflow-all-secrets": "supply-chain",
   "nginx-config-risk": "infrastructure",
+  "open-proxy": "infrastructure",
   "disabled-security-check": "code",
   "hidden-unicode": "code",
   "blanket-suppression": "code",
