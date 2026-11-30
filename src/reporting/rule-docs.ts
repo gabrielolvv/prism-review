@@ -125,6 +125,7 @@ export const ruleSections: Readonly<Record<string, string>> = {
   "gcp-default-service-account": "Default Google Cloud Service Accounts",
   "long-lived-service-account-token": "Long-Lived Service Account Tokens",
   "mqtt-anonymous-access": "Anonymous MQTT Brokers",
+  "remote-debugger-exposed": "Exposed Remote Debuggers",
   "sql-injection": "SQL Injection",
   "insecure-web-config": "Insecure Web Configuration",
   "weak-crypto": "Weak Cryptography",

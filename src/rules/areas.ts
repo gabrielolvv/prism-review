@@ -151,6 +151,7 @@ export const ruleAreas: Readonly<Record<string, Area>> = {
   "gcp-default-service-account": "infrastructure",
   "long-lived-service-account-token": "secrets",
   "mqtt-anonymous-access": "infrastructure",
+  "remote-debugger-exposed": "infrastructure",
   "disabled-security-check": "code",
   "hidden-unicode": "code",
   "blanket-suppression": "code",

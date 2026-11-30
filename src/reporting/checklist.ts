@@ -146,6 +146,7 @@ export const ruleQuestions: Readonly<Record<string, string>> = {
   "gcp-default-service-account": "Does this VM have its own service account with only the roles it needs?",
   "long-lived-service-account-token": "Could this client get a short-lived token from the TokenRequest API instead of one that does not expire?",
   "mqtt-anonymous-access": "Does every client log in to this MQTT broker, with its topics limited by an ACL?",
+  "remote-debugger-exposed": "Does this debugger stay out of production, and is it bound to localhost when it runs?",
   "disabled-security-check": "Is turning off each security check intended, and limited to where it is needed?",
   "hidden-unicode": "Do the lines with hidden characters do what they appear to do?",
   "blanket-suppression": "Can the blanket suppressions name the rules they skip?",
