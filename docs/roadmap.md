@@ -185,6 +185,7 @@ This roadmap is intentionally staged so the project grows like a real developer 
 - Ingress controllers that allow snippet annotations (0.160.0).
 - Privileged workflows that trust a bot by `github.actor` (0.161.0).
 - Workflows that expose every secret at once, with `toJSON(secrets)` or a computed `secrets[...]` (0.162.0).
+- nginx `alias` traversal, request-controlled `proxy_pass`, and `$uri` in redirects and headers (0.163.0).
 
 ## Later
 
