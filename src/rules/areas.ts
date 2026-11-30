@@ -152,6 +152,7 @@ export const ruleAreas: Readonly<Record<string, Area>> = {
   "long-lived-service-account-token": "secrets",
   "mqtt-anonymous-access": "infrastructure",
   "remote-debugger-exposed": "infrastructure",
+  "open-file-share": "infrastructure",
   "disabled-security-check": "code",
   "hidden-unicode": "code",
   "blanket-suppression": "code",
