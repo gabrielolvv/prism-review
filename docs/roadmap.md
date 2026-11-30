@@ -182,6 +182,7 @@ This roadmap is intentionally staged so the project grows like a real developer 
 - GitHub Actions release jobs that restore caches other workflows can poison (0.157.0).
 - Production web builds that publish source maps (0.158.0).
 - OpenAI, Anthropic, and Groq clients in the browser with a key from a public build variable (0.159.0).
+- Ingress controllers that allow snippet annotations (0.160.0).
 
 ## Later
 
