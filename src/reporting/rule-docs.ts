@@ -124,6 +124,7 @@ export const ruleSections: Readonly<Record<string, string>> = {
   "cognito-guest-access": "Cognito Guest Access",
   "gcp-default-service-account": "Default Google Cloud Service Accounts",
   "long-lived-service-account-token": "Long-Lived Service Account Tokens",
+  "mqtt-anonymous-access": "Anonymous MQTT Brokers",
   "sql-injection": "SQL Injection",
   "insecure-web-config": "Insecure Web Configuration",
   "weak-crypto": "Weak Cryptography",
