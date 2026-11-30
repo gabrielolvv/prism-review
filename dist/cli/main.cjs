@@ -15479,6 +15479,7 @@ var ruleIds = [
   "browser-secret-key",
   "ingress-snippet-annotations",
   "spoofable-bot-check",
+  "workflow-all-secrets",
   "sql-injection",
   "insecure-web-config",
   "weak-crypto",
@@ -15940,6 +15941,9 @@ var prismConfigSchema = object({
       enabled: boolean2().default(true)
     }).prefault({}),
     spoofableBotCheck: object({
+      enabled: boolean2().default(true)
+    }).prefault({}),
+    workflowAllSecrets: object({
       enabled: boolean2().default(true)
     }).prefault({}),
     plaintextCredentials: object({
@@ -29372,6 +29376,76 @@ var spoofableBotCheckRule = {
   }
 };
 
+// src/rules/workflow-all-secrets.ts
+var workflowFile7 = /(?:^|\/)\.github\/(?:workflows\/[^/]+|actions\/[^/]+\/action)\.ya?ml$|(?:^|\/)action\.ya?ml$/i;
+var exampleWorkflow6 = /(?:^|[\/_.-])(?:examples?|samples?|demos?|templates?|fixtures?|testdata)(?:[\/_.-]|$)/i;
+var commentLine93 = /^\s*#/;
+var allSecrets = /\btoJSON\s*\(\s*secrets\s*\)/i;
+var dynamicSecret = /\bsecrets\s*\[\s*(?!["'][\w-]+["']\s*\])/;
+var dumped = /\b(?:echo|printf|cat|tee)\b|>>?\s*["']?[\w./$-]/;
+function expressions(content) {
+  const found = [];
+  let start = content.indexOf("${{");
+  while (start >= 0) {
+    const end = content.indexOf("}}", start + 3);
+    if (end < 0) {
+      break;
+    }
+    found.push(content.slice(start + 3, end));
+    start = content.indexOf("${{", end + 2);
+  }
+  return found;
+}
+var workflowAllSecretsRule = {
+  id: "workflow-all-secrets",
+  description: "Warns about GitHub Actions workflows that pass every secret at once, with `toJSON(secrets)`, or read `secrets[...]` with a computed name, which makes GitHub send every secret to the runner.",
+  run({ files, config: config3 }) {
+    if (!config3.rules.workflowAllSecrets.enabled) {
+      return [];
+    }
+    const testGlobs = config3.rules.missingTests.testGlobs;
+    return files.flatMap((file) => {
+      if (!workflowFile7.test(file.path) || file.patch === void 0 || exampleWorkflow6.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
+        return [];
+      }
+      const found = [];
+      for (const { line, content, added } of patchLines(file.patch)) {
+        if (!added || commentLine93.test(content)) {
+          continue;
+        }
+        const inside = expressions(content);
+        if (inside.some((text2) => allSecrets.test(text2))) {
+          found.push({ line, kind: "all", dumped: dumped.test(content.replace(allSecrets, "")) });
+        } else if (inside.some((text2) => dynamicSecret.test(text2))) {
+          found.push({ line, kind: "dynamic", dumped: false });
+        }
+      }
+      if (found.length === 0) {
+        return [];
+      }
+      const lineNumbers = found.map(({ line }) => line);
+      const { text } = describeLines(lineNumbers);
+      const high3 = found.some((entry3) => entry3.dumped);
+      const phrases8 = [
+        ...found.some(({ kind }) => kind === "all") ? ["passes every secret at once with `toJSON(secrets)`"] : [],
+        ...found.some(({ kind }) => kind === "dynamic") ? ["reads `secrets[...]` with a computed name, which makes GitHub send every secret to the runner"] : []
+      ];
+      return [
+        {
+          ruleId: "workflow-all-secrets",
+          title: "Workflow exposes every secret at once",
+          severity: high3 ? "high" : "warning",
+          file: file.path,
+          line: lineNumbers[0],
+          lines: lineNumbers,
+          message: `In ${text.charAt(0).toLowerCase()}${text.slice(1)}, the workflow ${listOf(phrases8)}. Any action or script that runs there can read all of the repository's and organization's secrets, not just the ones the step needs${high3 ? ", and this step writes them to a file or the log, where GitHub's masking of single values can miss them" : ""}.`,
+          recommendation: "Pass each secret the step needs by name, such as `env: NPM_TOKEN: ${{ secrets.NPM_TOKEN }}`, and pick secrets for a matrix or input with a fixed mapping or an environment per target instead of `secrets[...]`."
+        }
+      ];
+    });
+  }
+};
+
 // src/rules/dependency-risk.ts
 var ecosystemHints = [
   [/package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock/, "Node.js"],
@@ -29439,7 +29513,7 @@ var migrationName = /(?:^|\/)versions\/[^/]+$|(?:^|\/)[Vv]?\d[^/]*$/;
 var rollbackFile = /(?:^|[._/-])down\.sql$|(?:^|\/)U\d[^/]*__[^/]*\.sql$/i;
 var rollbackStart = /^\s*(?:def\s+(?:self\.)?down(?:grade)?\b|(?:(?:public|protected|private|internal|override|static|async|export|function|void)\s+)*[Dd]own\s*\(|(?:module\.)?exports\.down\s*=|down\s*:\s*(?:async\s*)?(?:function\b|\()|func\s+(?:[Dd]own\w*|\w*Down\w*)\s*\()|^\s*--\s*(?:\+(?:goose|migrate)\s+down|migrate:down)\b/i;
 var forwardStart = /^\s*(?:def\s+(?:self\.)?(?:up(?:grade)?|change)\b|(?:(?:public|protected|private|internal|override|static|async|export|function|void)\s+)*[Uu]p\s*\(|(?:module\.)?exports\.up\s*=|up\s*:\s*(?:async\s*)?(?:function\b|\()|func\s+(?:[Uu]p\w*|\w*Up\w*)\s*\()|^\s*--\s*(?:\+(?:goose|migrate)\s+up|migrate:up)\b/i;
-var commentLine93 = /^\s*(?:--|#|\/\/|\/\*|\*)/;
+var commentLine94 = /^\s*(?:--|#|\/\/|\/\*|\*)/;
 var operationDefinition = /^\s*(?:class|def|module|raise|throw)\s/;
 var definition3 = /^(\s*)(?:(?:public|protected|private|internal|override|static|async|export|void)\s+)*(?:def\s+(?:self\.)?|function\s+|func\s+(?:\([^)]*\)\s*)?)(\w+)/;
 var destructiveMigrationRule = {
@@ -29497,7 +29571,7 @@ function findChanges(path2, patch) {
     if (sql) {
       ({ code: code4, inBlockComment } = stripSqlComments(content, inBlockComment));
     }
-    if (!added || rollbackIndent !== void 0 || commentLine93.test(code4) || operationDefinition.test(code4)) {
+    if (!added || rollbackIndent !== void 0 || commentLine94.test(code4) || operationDefinition.test(code4)) {
       continue;
     }
     for (const { kind, pattern } of kinds) {
@@ -29594,7 +29668,7 @@ var csrf = {
   ]
 };
 var checks = [tls, token, csrf];
-var commentLine94 = /^\s*(?:#|\/\/|\/\*|\*)/;
+var commentLine95 = /^\s*(?:#|\/\/|\/\*|\*)/;
 var importLine2 = /^\s*(?:from\s+[\w.]+\s+import|import)\b/;
 var definitionLine3 = /^\s*(?:func\s|(?:(?:public|protected|private|internal|abstract|final|static|sealed|open|data)\s+)*(?:class|interface|enum|record|object)\s+\w)/;
 var documentation75 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
@@ -29611,7 +29685,7 @@ var disabledSecurityCheckRule = {
         return [];
       }
       const found = addedLines(file.patch).flatMap(
-        ({ line, content }) => commentLine94.test(content) || importLine2.test(content) || definitionLine3.test(content) ? [] : checksIn(content).map((check) => ({ line, check }))
+        ({ line, content }) => commentLine95.test(content) || importLine2.test(content) || definitionLine3.test(content) ? [] : checksIn(content).map((check) => ({ line, check }))
       );
       if (found.length === 0) {
         return [];
@@ -31469,7 +31543,7 @@ var kinds2 = [
 var capabilityKind = kinds2[1];
 var capabilityItem = /^\s*-\s*["']?(?:CAP_)?(?:ALL|SYS_ADMIN)["']?\s*(?:#.*)?$/;
 var mappingKey = /^\s*([\w-]+)\s*:\s*(?:#.*)?$/;
-var commentLine95 = /^\s*#/;
+var commentLine96 = /^\s*#/;
 var documentation76 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var privilegedContainerRule = {
   id: "privileged-container",
@@ -31513,7 +31587,7 @@ function findSettings2(patch) {
     if (startsHunk) {
       listKey2 = "";
     }
-    if (commentLine95.test(content)) {
+    if (commentLine96.test(content)) {
       continue;
     }
     const key2 = mappingKey.exec(content)?.[1];
@@ -31547,7 +31621,7 @@ var labels20 = {
 };
 var dockerfile = /(?:^|\/)(?:(?:Dockerfile|Containerfile)(?:\.[\w.-]{1,100})?|[\w.-]{1,100}\.(?:dockerfile|containerfile))$/i;
 var instruction = /^\s*([A-Za-z]{2,11})\s+(.*)$/;
-var commentLine96 = /^\s*#/;
+var commentLine97 = /^\s*#/;
 var secretWords3 = /* @__PURE__ */ new Set(["password", "passwd", "secret", "token", "apikey", "credential", "credentials"]);
 var secretPairs3 = [
   ["api", "key"],
@@ -31623,7 +31697,7 @@ function readInstructions(patch) {
     if (startsHunk) {
       current = void 0;
     }
-    if (commentLine96.test(content)) {
+    if (commentLine97.test(content)) {
       continue;
     }
     const continues = /\\\s*$/.test(content);
@@ -31713,7 +31787,7 @@ var settings29 = [
   }
 ];
 var allowsEverything = settings29[0];
-var commentLine97 = /^\s*(?:#|\/\/)/;
+var commentLine98 = /^\s*(?:#|\/\/)/;
 var effect2 = /\b[Ee]ffect["']?\s*[=:]\s*["']?(Allow|Deny)\b/;
 var statementReach = 15;
 var insecureInfrastructureRule = {
@@ -31754,7 +31828,7 @@ var insecureInfrastructureRule = {
 function findSettings3(lines, terraform2) {
   const found = [];
   for (const [index, { line, content, added }] of lines.entries()) {
-    if (!added || commentLine97.test(content)) {
+    if (!added || commentLine98.test(content)) {
       continue;
     }
     for (const setting of settings29) {
@@ -31813,7 +31887,7 @@ var wildcard = /^["']?\*["']?$/;
 var clusterAdmin = /^\s*name\s*:\s*["']?cluster-admin["']?\s*(?:#.*)?$/;
 var everyone = /^\s*(?:-\s+)?name\s*:\s*["']?system:(?:anonymous|unauthenticated|authenticated)["']?\s*(?:#.*)?$/;
 var escalationVerbs = /* @__PURE__ */ new Set(["escalate", "bind", "impersonate"]);
-var commentLine98 = /^\s*#/;
+var commentLine99 = /^\s*#/;
 var kubernetesRbacRule = {
   id: "kubernetes-rbac",
   description: "Flags Kubernetes RBAC that binds cluster-admin, grants roles to everyone, or allows every verb or resource.",
@@ -31862,7 +31936,7 @@ function findGrants(patch) {
     if (startsHunk) {
       key2 = void 0;
     }
-    if (commentLine98.test(content) || content.trim() === "") {
+    if (commentLine99.test(content) || content.trim() === "") {
       continue;
     }
     const indent = content.length - content.trimStart().length;
@@ -31917,7 +31991,7 @@ var dockerChmod = /--chmod=([0-7]{1,4}|[ugoa+=,\-rwxXst]{1,50})(?=\s|$)/g;
 var chmodCall = /\b(?:chmod|Chmod|chmodSync|lchmod|fchmod)\s*\(\s*[^,()]{1,300},\s*(0o?[0-7]{3,4})\b/g;
 var shellUmask = /(?:^|[\s;&|(])umask\s+(0{0,4}[0-7]{1,4})(?=\s|$|[;&|)])/g;
 var umaskCall = /\b(?:umask|Umask)\s*\(\s*(0o?[0-7]{0,4}|0)\s*\)/g;
-var commentLine99 = /^\s*(?:#|\/\/|\*|REM\b|::)/i;
+var commentLine100 = /^\s*(?:#|\/\/|\*|REM\b|::)/i;
 var documentation78 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var filePermissionsRule = {
   id: "file-permissions",
@@ -31932,7 +32006,7 @@ var filePermissionsRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine99.test(content) ? kindsIn(content).map((kind) => ({ line, kind })) : []
+        ({ line, content, added }) => added && !commentLine100.test(content) ? kindsIn(content).map((kind) => ({ line, kind })) : []
       );
       if (found.length === 0) {
         return [];
@@ -32028,7 +32102,7 @@ var weakHash = /\bhashlib\.(?:md5|sha1)\s*\(|\bhashlib\.new\(\s*["'](?:md5|sha1)
 var brokenCipher = /\bcreateCipher(?:iv)?\(\s*["'](?:des|des-ede3?|des3|rc4|rc2|bf|blowfish)(?:-[\w-]{1,20})?["']|\bCipher\.getInstance\(\s*"(?:DES|DESede|TripleDES|RC4|ARCFOUR|RC2|Blowfish)\b|\b(?:DES|DES3|ARC4|ARC2|Blowfish)\.new\(|\b(?:des\.New(?:TripleDES)?Cipher|rc4\.NewCipher)\(|\b(?:DES|TripleDES|RC2)\.Create\(/;
 var ecbMode = /\bMODE_ECB\b|(?<!RSA)\/ECB\/|\bcreateCipher(?:iv)?\(\s*["'][\w-]{1,30}-ecb["']|\bCipher\.getInstance\(\s*"AES"\s*\)|\bCipherMode\.ECB\b|\bmodes\.ECB\(/;
 var weakRandom = /\bMath\.random\(\)|\brandom\.(?:random|randint|randrange|choice|choices|sample|getrandbits)\(|\brand\(\)|\bmt_rand\(/;
-var commentLine100 = /^\s*(?:#|\/\/|\*|--)/;
+var commentLine101 = /^\s*(?:#|\/\/|\*|--)/;
 var minified = /\.min\.(?:js|mjs|cjs)$/i;
 var maxLineLength72 = 500;
 var documentation79 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
@@ -32045,7 +32119,7 @@ var weakCryptoRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine100.test(content) && content.length <= maxLineLength72 ? kindsIn2(content).map((kind) => ({ line, kind })) : []
+        ({ line, content, added }) => added && !commentLine101.test(content) && content.length <= maxLineLength72 ? kindsIn2(content).map((kind) => ({ line, kind })) : []
       );
       if (found.length === 0) {
         return [];
@@ -32104,7 +32178,7 @@ var settings30 = [
   // Nokogiri and libxml-ruby.
   /\bconfig\.(?:noent|dtdload)\b|\b(?:ParseOptions|Options)::(?:NOENT|DTDLOAD)\b/
 ];
-var commentLine101 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine102 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation80 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var xmlExternalEntitiesRule = {
   id: "xml-external-entities",
@@ -32119,7 +32193,7 @@ var xmlExternalEntitiesRule = {
         return [];
       }
       const lines = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine101.test(content) && settings30.some((pattern) => pattern.test(content)) ? [line] : []
+        ({ line, content, added }) => added && !commentLine102.test(content) && settings30.some((pattern) => pattern.test(content)) ? [line] : []
       );
       if (lines.length === 0) {
         return [];
@@ -32168,7 +32242,7 @@ var patterns = [
 var digest = /\bcreate(?:Hash|Hmac)\b|\bhmac\b|\.digest\s*\(/i;
 var allFields = /^\s*fields\s*=\s*["']__all__["']/;
 var filterSet = /\bFilterSet\b|(?:^|\/)filters?\.py$/;
-var commentLine102 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine103 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation81 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var massAssignmentRule = {
   id: "mass-assignment",
@@ -32185,7 +32259,7 @@ var massAssignmentRule = {
       const lines = patchLines(file.patch);
       const filters = filterSet.test(file.path) || lines.some(({ content }) => filterSet.test(content));
       const found = lines.flatMap(({ line, content, added }) => {
-        if (!added || commentLine102.test(content)) {
+        if (!added || commentLine103.test(content)) {
           return [];
         }
         const kinds3 = patterns.filter(([kind, pattern]) => pattern.test(content) && !(kind === "whole-request" && digest.test(content))).map(([kind]) => kind);
@@ -32441,7 +32515,7 @@ var languages7 = [
     )
   }
 ];
-var commentLine103 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine104 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation82 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var minified2 = /\.min\.(?:js|mjs|cjs)$/i;
 var maxLineLength73 = 1e3;
@@ -32459,7 +32533,7 @@ var redosRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(({ line, content, added }) => {
-        if (!added || commentLine103.test(content) || content.length > maxLineLength73) {
+        if (!added || commentLine104.test(content) || content.length > maxLineLength73) {
           return [];
         }
         const group = language.find(content).map(({ pattern, raw }) => ambiguousGroup(raw ? pattern : unescapeString(pattern))).find((match2) => match2 !== void 0);
@@ -32512,7 +32586,7 @@ var patterns2 = [
   // `iex (iwr ...)`, `iex ((New-Object Net.WebClient).DownloadString(...))`
   new RegExp(String.raw`\b(?:iex|Invoke-Expression)\s*\(+\s*(?:New-Object\b[^)]{0,200}\)\.)?${downloader}\b`, "i")
 ];
-var commentLine104 = /^\s*(?:#|\/\/|REM\b|::)/i;
+var commentLine105 = /^\s*(?:#|\/\/|REM\b|::)/i;
 var documentation83 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var firstUrl2 = /\b(https?):\/\/([^\s"'|)/:\\]+)/i;
 var remoteScriptRule = {
@@ -32576,7 +32650,7 @@ function commands3(patch) {
     if (startsHunk) {
       flush();
     }
-    if (commentLine104.test(content)) {
+    if (commentLine105.test(content)) {
       continue;
     }
     const continues = /\\\s*$/.test(content);
@@ -32942,7 +33016,7 @@ function pathWords(path2) {
 }
 
 // src/rules/unpinned-action.ts
-var workflowFile7 = /^\.github\/workflows\/[^/]+\.ya?ml$|(?:^|\/)action\.ya?ml$/;
+var workflowFile8 = /^\.github\/workflows\/[^/]+\.ya?ml$|(?:^|\/)action\.ya?ml$/;
 var usesLine = /^\s*(?:-\s*)?uses:\s*["']?([^"'\s#]+)/;
 var commitSha2 = /^[0-9a-f]{40}$/i;
 var maxListed3 = 3;
@@ -32958,7 +33032,7 @@ var unpinnedActionRule = {
     }
     const allowedOwners = new Set(ruleConfig.allowedOwners.map((owner) => owner.toLowerCase()));
     return files.flatMap((file) => {
-      if (file.patch === void 0 || !workflowFile7.test(file.path)) {
+      if (file.patch === void 0 || !workflowFile8.test(file.path)) {
         return [];
       }
       const found = addedLines(file.patch).flatMap(({ line, content }) => {
@@ -33014,7 +33088,7 @@ function list(targets) {
 }
 
 // src/rules/workflow-risk.ts
-var workflowFile8 = /^\.github\/workflows\/[^/]+\.ya?ml$|(?:^|\/)action\.ya?ml$/;
+var workflowFile9 = /^\.github\/workflows\/[^/]+\.ya?ml$|(?:^|\/)action\.ya?ml$/;
 var workflowOnly = /^\.github\/workflows\//;
 var topLevelPermissions = /^permissions\s*:\s*(?:#.*)?$/;
 var inlineTopLevelPermissions = /^permissions\s*:\s*\{([^}]{0,1000})\}/;
@@ -33065,7 +33139,7 @@ var workflowRiskRule = {
     if (!config3.rules.workflowRisk.enabled) {
       return [];
     }
-    return files.filter((file) => file.patch !== void 0 && workflowFile8.test(file.path)).flatMap((file) => {
+    return files.filter((file) => file.patch !== void 0 && workflowFile9.test(file.path)).flatMap((file) => {
       const injections = findInjections(file.patch ?? "");
       const flagged = matchAddedLines(file.patch ?? "", warnings, /^\s*#/);
       const workflow = workflowOnly.test(file.path);
@@ -33330,7 +33404,7 @@ var languageStrings = [
   [/\.php$/i, /"[^"]*\$[a-zA-Z_]|"\s*\.\s*\$|\$\w+\s*\.\s*"/],
   [/\.cs$/i, /\$@?"[^"]*\{/]
 ];
-var commentLine105 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine106 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation86 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var sqlInjectionRule = {
   id: "sql-injection",
@@ -33372,7 +33446,7 @@ function findBuiltSql(patch, patterns3) {
     if (startsHunk) {
       pendingCall = void 0;
     }
-    if (commentLine105.test(content)) {
+    if (commentLine106.test(content)) {
       continue;
     }
     const call = sqlCall.exec(content) ?? sqlVariable.exec(content);
@@ -33584,6 +33658,7 @@ var defaultRules = [
   browserSecretKeyRule,
   ingressSnippetAnnotationsRule,
   spoofableBotCheckRule,
+  workflowAllSecretsRule,
   sqlInjectionRule,
   insecureWebConfigRule,
   weakCryptoRule,
@@ -34193,6 +34268,7 @@ var ruleAreas = {
   "browser-secret-key": "secrets",
   "ingress-snippet-annotations": "infrastructure",
   "spoofable-bot-check": "supply-chain",
+  "workflow-all-secrets": "supply-chain",
   "disabled-security-check": "code",
   "hidden-unicode": "code",
   "blanket-suppression": "code",
@@ -34372,6 +34448,7 @@ var ruleQuestions = {
   "browser-secret-key": "Has this API key been rotated, and do API calls now go through a backend?",
   "ingress-snippet-annotations": "Who can create Ingresses for this controller, and do they need raw NGINX snippets?",
   "spoofable-bot-check": "Does the workflow check who opened the pull request, not just who triggered the run?",
+  "workflow-all-secrets": "Does each step receive only the secrets it needs, by name?",
   "disabled-security-check": "Is turning off each security check intended, and limited to where it is needed?",
   "hidden-unicode": "Do the lines with hidden characters do what they appear to do?",
   "blanket-suppression": "Can the blanket suppressions name the rules they skip?",
@@ -34520,6 +34597,7 @@ var ruleSections = {
   "browser-secret-key": "Secret Keys in the Browser",
   "ingress-snippet-annotations": "Ingress Snippet Annotations",
   "spoofable-bot-check": "Spoofable Bot Checks",
+  "workflow-all-secrets": "Workflows Exposing Every Secret",
   "sql-injection": "SQL Injection",
   "insecure-web-config": "Insecure Web Configuration",
   "weak-crypto": "Weak Cryptography",
