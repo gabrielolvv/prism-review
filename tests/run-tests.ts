@@ -1080,6 +1080,12 @@ import {
   testWebviewJsBridgeSkipsTrustedPages
 } from "./unit/webview-js-bridge.test.js";
 import {
+  testRemoteShellNoAuthReadsEachTool,
+  testRemoteShellNoAuthReportsOneFindingPerFile,
+  testRemoteShellNoAuthSkipsLocalAndAuthenticatedTools,
+  testRemoteShellNoAuthSkipsTestsAndCanBeDisabled
+} from "./unit/remote-shell-no-auth.test.js";
+import {
   testConfigChangeReportsExtendedFiles,
   testParseExtendsReadsBothForms,
   testResolveConfigLimitsTheDepth,
@@ -1848,6 +1854,10 @@ const tests: Array<[string, Test]> = [
   ["webview-js-bridge reads each source", testWebviewJsBridgeReadsEachSource],
   ["webview-js-bridge skips trusted pages", testWebviewJsBridgeSkipsTrustedPages],
   ["webview-js-bridge skips tests and can be disabled", testWebviewJsBridgeSkipsTestsAndCanBeDisabled],
+  ["remote-shell-no-auth reports one finding per file", testRemoteShellNoAuthReportsOneFindingPerFile],
+  ["remote-shell-no-auth reads each tool", testRemoteShellNoAuthReadsEachTool],
+  ["remote-shell-no-auth skips local and authenticated tools", testRemoteShellNoAuthSkipsLocalAndAuthenticatedTools],
+  ["remote-shell-no-auth skips tests and can be disabled", testRemoteShellNoAuthSkipsTestsAndCanBeDisabled],
   ["text output lists findings by severity", testRenderTextListsFindingsBySeverity],
   ["text output shows info findings when asked", testRenderTextShowsInfoFindingsWhenAsked],
   ["text output is colored only when asked", testRenderTextColorsOnlyWhenAsked],

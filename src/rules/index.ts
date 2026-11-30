@@ -107,6 +107,7 @@ import { workflowAllSecretsRule } from "./workflow-all-secrets.js";
 import { nginxConfigRiskRule } from "./nginx-config-risk.js";
 import { openProxyRule } from "./open-proxy.js";
 import { webviewJsBridgeRule } from "./webview-js-bridge.js";
+import { remoteShellNoAuthRule } from "./remote-shell-no-auth.js";
 import { dependencyRiskRule } from "./dependency-risk.js";
 import { destructiveMigrationRule } from "./destructive-migration.js";
 import { disabledSecurityCheckRule } from "./disabled-security-check.js";
@@ -257,6 +258,7 @@ export const defaultRules: Rule[] = [
   nginxConfigRiskRule,
   openProxyRule,
   webviewJsBridgeRule,
+  remoteShellNoAuthRule,
   sqlInjectionRule,
   insecureWebConfigRule,
   weakCryptoRule,
