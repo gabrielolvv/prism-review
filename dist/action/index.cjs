@@ -36653,6 +36653,7 @@ var ruleIds = [
   "ingress-snippet-annotations",
   "spoofable-bot-check",
   "workflow-all-secrets",
+  "nginx-config-risk",
   "sql-injection",
   "insecure-web-config",
   "weak-crypto",
@@ -37117,6 +37118,9 @@ var prismConfigSchema = object({
       enabled: boolean2().default(true)
     }).prefault({}),
     workflowAllSecrets: object({
+      enabled: boolean2().default(true)
+    }).prefault({}),
+    nginxConfigRisk: object({
       enabled: boolean2().default(true)
     }).prefault({}),
     plaintextCredentials: object({
@@ -47819,7 +47823,7 @@ var mcpServerConfigRule = {
       const lineNumbers = found.map(({ line }) => line);
       const { text } = describeLines(lineNumbers);
       const kinds3 = new Set(found.map(({ kind }) => kind));
-      const phrases8 = [
+      const phrases9 = [
         ...kinds3.has("secret") ? [`writes ${named(found, "secret")} in plain text, so the token is committed to the repository, where anyone who can read it, a fork, or its history can use it`] : [],
         ...kinds3.has("unpinned") ? [`starts ${named(found, "unpinned")} without a fixed version, so every start runs whatever was published last, with the tokens, files, and tools the server is given`] : [],
         ...kinds3.has("http") ? [`reaches ${named(found, "http")} over plain HTTP, so anyone on the network can read the requests and change the tool results the model acts on`] : []
@@ -47832,7 +47836,7 @@ var mcpServerConfigRule = {
           file: file.path,
           line: lineNumbers[0],
           lines: lineNumbers,
-          message: `In ${text.charAt(0).toLowerCase()}${text.slice(1)}, the MCP configuration ${listOf(phrases8)}.`,
+          message: `In ${text.charAt(0).toLowerCase()}${text.slice(1)}, the MCP configuration ${listOf(phrases9)}.`,
           recommendation: "Read tokens from the environment or the client's prompts, such as `${env:GITHUB_TOKEN}` or VS Code's `${input:github-token}`, and rotate any token that was committed. Pin server packages and images to a version or digest, such as `@modelcontextprotocol/server-github@2025.4.8` or `image@sha256:...`, and reach remote servers over HTTPS."
         }
       ];
@@ -50254,8 +50258,8 @@ var productionSourceMapRule = {
     }
     const testGlobs = config3.rules.missingTests.testGlobs;
     return files.flatMap((file) => {
-      const configFile2 = [nextConfig2, vueConfig, viteConfig, nuxtConfig, webpackConfig, angularConfig, environmentFile2].some((pattern) => pattern.test(file.path));
-      if (!configFile2 || file.patch === void 0 || /(?:^|\/)node_modules\//.test(file.path) || ciOrTestSetup23.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob2) => minimatch(file.path, glob2))) {
+      const configFile3 = [nextConfig2, vueConfig, viteConfig, nuxtConfig, webpackConfig, angularConfig, environmentFile2].some((pattern) => pattern.test(file.path));
+      if (!configFile3 || file.patch === void 0 || /(?:^|\/)node_modules\//.test(file.path) || ciOrTestSetup23.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob2) => minimatch(file.path, glob2))) {
         return [];
       }
       const found = settings27(file.path, patchLines(file.patch));
@@ -50564,7 +50568,7 @@ var workflowAllSecretsRule = {
       const lineNumbers = found.map(({ line }) => line);
       const { text } = describeLines(lineNumbers);
       const high3 = found.some((entry3) => entry3.dumped);
-      const phrases8 = [
+      const phrases9 = [
         ...found.some(({ kind }) => kind === "all") ? ["passes every secret at once with `toJSON(secrets)`"] : [],
         ...found.some(({ kind }) => kind === "dynamic") ? ["reads `secrets[...]` with a computed name, which makes GitHub send every secret to the runner"] : []
       ];
@@ -50576,8 +50580,102 @@ var workflowAllSecretsRule = {
           file: file.path,
           line: lineNumbers[0],
           lines: lineNumbers,
-          message: `In ${text.charAt(0).toLowerCase()}${text.slice(1)}, the workflow ${listOf(phrases8)}. Any action or script that runs there can read all of the repository's and organization's secrets, not just the ones the step needs${high3 ? ", and this step writes them to a file or the log, where GitHub's masking of single values can miss them" : ""}.`,
+          message: `In ${text.charAt(0).toLowerCase()}${text.slice(1)}, the workflow ${listOf(phrases9)}. Any action or script that runs there can read all of the repository's and organization's secrets, not just the ones the step needs${high3 ? ", and this step writes them to a file or the log, where GitHub's masking of single values can miss them" : ""}.`,
           recommendation: "Pass each secret the step needs by name, such as `env: NPM_TOKEN: ${{ secrets.NPM_TOKEN }}`, and pick secrets for a matrix or input with a fixed mapping or an environment per target instead of `secrets[...]`."
+        }
+      ];
+    });
+  }
+};
+
+// src/rules/nginx-config-risk.ts
+var configFile2 = /\.(?:conf|nginx|vhost|ya?ml|j2|jinja2?|tpl|tmpl|template|erb)$|(?:^|\/)(?:nginx[^/]*|sites-(?:available|enabled)\/[^/]+|conf\.d\/[^/]+|vhosts?\.d\/[^/]+|Dockerfile[^/]*)$/i;
+var ciOrTestSetup26 = /(?:^|[\/_.-])(?:e2e|integ|tests?|testdata|fixtures?|examples?|samples?|demos?)(?:[\/_.-]|$)|(?:^|\/)(?:hack|docs?)\//i;
+var commentLine94 = /^\s*#/;
+var prefixLocation = /^\s*location\s+(?:\^~\s+|=\s+)?(\/[^\s{;]*)\s*\{/;
+var aliasDirective = /^\s*alias\s+([^;\s]+)\s*;/;
+var requestHostProxy = /^\s*proxy_pass\s+(?:https?:\/\/)?\$(?:arg|http|cookie)_\w+/;
+var decodedUriInHeader = /^\s*(?:return\s+30[1278]|rewrite\s|add_header\s|proxy_set_header\s|more_set_headers\s)[^#\n]*\$(?:uri|document_uri)\b/;
+function blockEnd2(lines, index) {
+  let depth = 0;
+  for (let position = index; position < Math.min(lines.length, index + 80); position += 1) {
+    const content = lines[position]?.content ?? "";
+    if (position > index && lines[position]?.startsHunk) {
+      return position;
+    }
+    depth += (content.match(/\{/g)?.length ?? 0) - (content.match(/\}/g)?.length ?? 0);
+    if (depth <= 0) {
+      return position + 1;
+    }
+  }
+  return Math.min(lines.length, index + 80);
+}
+function risks(lines) {
+  const found = [];
+  lines.forEach(({ line, content, added }, index) => {
+    if (commentLine94.test(content)) {
+      return;
+    }
+    const location = prefixLocation.exec(content)?.[1];
+    if (location !== void 0 && !location.endsWith("/") && !location.includes("$")) {
+      const block = lines.slice(index + 1, blockEnd2(lines, index));
+      if (block.some(({ content: text }) => /^\s*internal\s*;/.test(text))) {
+        return;
+      }
+      for (const inner of block) {
+        const alias = aliasDirective.exec(inner.content)?.[1];
+        if (alias !== void 0 && alias.endsWith("/") && !alias.includes("$") && (added || inner.added)) {
+          found.push({ line: inner.line, kind: "alias" });
+        }
+      }
+      return;
+    }
+    if (!added) {
+      return;
+    }
+    if (requestHostProxy.test(content)) {
+      found.push({ line, kind: "ssrf" });
+    } else if (decodedUriInHeader.test(content)) {
+      found.push({ line, kind: "splitting" });
+    }
+  });
+  return found;
+}
+var phrases8 = {
+  alias: "serves an `alias` that ends in a slash under a location that does not, so a request such as `/static../` reads the folder above it",
+  ssrf: "sends `proxy_pass` to a host taken from the request, so anyone can make the server fetch internal addresses and cloud metadata",
+  splitting: "puts `$uri`, which nginx decodes, in a redirect or header, so an encoded line break in the path can add headers to the response"
+};
+var nginxConfigRiskRule = {
+  id: "nginx-config-risk",
+  description: "Flags nginx settings that open the server to attacks: `alias` path traversal from a missing trailing slash, `proxy_pass` to a host from the request, and `$uri` in redirects and headers, which allows header injection.",
+  run({ files, config: config3 }) {
+    if (!config3.rules.nginxConfigRisk.enabled) {
+      return [];
+    }
+    const testGlobs = config3.rules.missingTests.testGlobs;
+    return files.flatMap((file) => {
+      if (!configFile2.test(file.path) || file.patch === void 0 || ciOrTestSetup26.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob2) => minimatch(file.path, glob2))) {
+        return [];
+      }
+      const found = risks(patchLines(file.patch));
+      if (found.length === 0) {
+        return [];
+      }
+      const lineNumbers = [...new Set(found.map(({ line }) => line))].sort((left, right) => left - right);
+      const { text } = describeLines(lineNumbers);
+      const kinds3 = Object.keys(phrases8).filter((kind) => found.some((entry3) => entry3.kind === kind));
+      const high3 = kinds3.includes("alias") || kinds3.includes("ssrf");
+      return [
+        {
+          ruleId: "nginx-config-risk",
+          title: "Risky nginx configuration",
+          severity: high3 ? "high" : "warning",
+          file: file.path,
+          line: lineNumbers[0],
+          lines: lineNumbers,
+          message: `In ${text.charAt(0).toLowerCase()}${text.slice(1)}, the configuration ${listOf(kinds3.map((kind) => phrases8[kind]))}.`,
+          recommendation: "End the location and the `alias` path the same way, both with a slash or both without, such as `location /static/ { alias /srv/static/; }`. Proxy only to fixed upstreams or a `map` of allowed hosts. Use `$request_uri`, which stays encoded, in redirects and headers."
         }
       ];
     });
@@ -50651,7 +50749,7 @@ var migrationName = /(?:^|\/)versions\/[^/]+$|(?:^|\/)[Vv]?\d[^/]*$/;
 var rollbackFile = /(?:^|[._/-])down\.sql$|(?:^|\/)U\d[^/]*__[^/]*\.sql$/i;
 var rollbackStart = /^\s*(?:def\s+(?:self\.)?down(?:grade)?\b|(?:(?:public|protected|private|internal|override|static|async|export|function|void)\s+)*[Dd]own\s*\(|(?:module\.)?exports\.down\s*=|down\s*:\s*(?:async\s*)?(?:function\b|\()|func\s+(?:[Dd]own\w*|\w*Down\w*)\s*\()|^\s*--\s*(?:\+(?:goose|migrate)\s+down|migrate:down)\b/i;
 var forwardStart = /^\s*(?:def\s+(?:self\.)?(?:up(?:grade)?|change)\b|(?:(?:public|protected|private|internal|override|static|async|export|function|void)\s+)*[Uu]p\s*\(|(?:module\.)?exports\.up\s*=|up\s*:\s*(?:async\s*)?(?:function\b|\()|func\s+(?:[Uu]p\w*|\w*Up\w*)\s*\()|^\s*--\s*(?:\+(?:goose|migrate)\s+up|migrate:up)\b/i;
-var commentLine94 = /^\s*(?:--|#|\/\/|\/\*|\*)/;
+var commentLine95 = /^\s*(?:--|#|\/\/|\/\*|\*)/;
 var operationDefinition = /^\s*(?:class|def|module|raise|throw)\s/;
 var definition3 = /^(\s*)(?:(?:public|protected|private|internal|override|static|async|export|void)\s+)*(?:def\s+(?:self\.)?|function\s+|func\s+(?:\([^)]*\)\s*)?)(\w+)/;
 var destructiveMigrationRule = {
@@ -50709,7 +50807,7 @@ function findChanges(path5, patch) {
     if (sql) {
       ({ code: code4, inBlockComment } = stripSqlComments(content, inBlockComment));
     }
-    if (!added || rollbackIndent !== void 0 || commentLine94.test(code4) || operationDefinition.test(code4)) {
+    if (!added || rollbackIndent !== void 0 || commentLine95.test(code4) || operationDefinition.test(code4)) {
       continue;
     }
     for (const { kind, pattern } of kinds) {
@@ -50806,7 +50904,7 @@ var csrf = {
   ]
 };
 var checks = [tls, token, csrf];
-var commentLine95 = /^\s*(?:#|\/\/|\/\*|\*)/;
+var commentLine96 = /^\s*(?:#|\/\/|\/\*|\*)/;
 var importLine2 = /^\s*(?:from\s+[\w.]+\s+import|import)\b/;
 var definitionLine3 = /^\s*(?:func\s|(?:(?:public|protected|private|internal|abstract|final|static|sealed|open|data)\s+)*(?:class|interface|enum|record|object)\s+\w)/;
 var documentation75 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
@@ -50823,7 +50921,7 @@ var disabledSecurityCheckRule = {
         return [];
       }
       const found = addedLines(file.patch).flatMap(
-        ({ line, content }) => commentLine95.test(content) || importLine2.test(content) || definitionLine3.test(content) ? [] : checksIn(content).map((check) => ({ line, check }))
+        ({ line, content }) => commentLine96.test(content) || importLine2.test(content) || definitionLine3.test(content) ? [] : checksIn(content).map((check) => ({ line, check }))
       );
       if (found.length === 0) {
         return [];
@@ -52619,7 +52717,7 @@ var kinds2 = [
 var capabilityKind = kinds2[1];
 var capabilityItem = /^\s*-\s*["']?(?:CAP_)?(?:ALL|SYS_ADMIN)["']?\s*(?:#.*)?$/;
 var mappingKey = /^\s*([\w-]+)\s*:\s*(?:#.*)?$/;
-var commentLine96 = /^\s*#/;
+var commentLine97 = /^\s*#/;
 var documentation76 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var privilegedContainerRule = {
   id: "privileged-container",
@@ -52663,7 +52761,7 @@ function findSettings2(patch) {
     if (startsHunk) {
       listKey2 = "";
     }
-    if (commentLine96.test(content)) {
+    if (commentLine97.test(content)) {
       continue;
     }
     const key3 = mappingKey.exec(content)?.[1];
@@ -52697,7 +52795,7 @@ var labels20 = {
 };
 var dockerfile = /(?:^|\/)(?:(?:Dockerfile|Containerfile)(?:\.[\w.-]{1,100})?|[\w.-]{1,100}\.(?:dockerfile|containerfile))$/i;
 var instruction = /^\s*([A-Za-z]{2,11})\s+(.*)$/;
-var commentLine97 = /^\s*#/;
+var commentLine98 = /^\s*#/;
 var secretWords3 = /* @__PURE__ */ new Set(["password", "passwd", "secret", "token", "apikey", "credential", "credentials"]);
 var secretPairs3 = [
   ["api", "key"],
@@ -52773,7 +52871,7 @@ function readInstructions(patch) {
     if (startsHunk) {
       current = void 0;
     }
-    if (commentLine97.test(content)) {
+    if (commentLine98.test(content)) {
       continue;
     }
     const continues = /\\\s*$/.test(content);
@@ -52863,7 +52961,7 @@ var settings29 = [
   }
 ];
 var allowsEverything = settings29[0];
-var commentLine98 = /^\s*(?:#|\/\/)/;
+var commentLine99 = /^\s*(?:#|\/\/)/;
 var effect2 = /\b[Ee]ffect["']?\s*[=:]\s*["']?(Allow|Deny)\b/;
 var statementReach = 15;
 var insecureInfrastructureRule = {
@@ -52904,7 +53002,7 @@ var insecureInfrastructureRule = {
 function findSettings3(lines, terraform2) {
   const found = [];
   for (const [index, { line, content, added }] of lines.entries()) {
-    if (!added || commentLine98.test(content)) {
+    if (!added || commentLine99.test(content)) {
       continue;
     }
     for (const setting of settings29) {
@@ -52963,7 +53061,7 @@ var wildcard = /^["']?\*["']?$/;
 var clusterAdmin = /^\s*name\s*:\s*["']?cluster-admin["']?\s*(?:#.*)?$/;
 var everyone = /^\s*(?:-\s+)?name\s*:\s*["']?system:(?:anonymous|unauthenticated|authenticated)["']?\s*(?:#.*)?$/;
 var escalationVerbs = /* @__PURE__ */ new Set(["escalate", "bind", "impersonate"]);
-var commentLine99 = /^\s*#/;
+var commentLine100 = /^\s*#/;
 var kubernetesRbacRule = {
   id: "kubernetes-rbac",
   description: "Flags Kubernetes RBAC that binds cluster-admin, grants roles to everyone, or allows every verb or resource.",
@@ -53012,7 +53110,7 @@ function findGrants(patch) {
     if (startsHunk) {
       key3 = void 0;
     }
-    if (commentLine99.test(content) || content.trim() === "") {
+    if (commentLine100.test(content) || content.trim() === "") {
       continue;
     }
     const indent = content.length - content.trimStart().length;
@@ -53067,7 +53165,7 @@ var dockerChmod = /--chmod=([0-7]{1,4}|[ugoa+=,\-rwxXst]{1,50})(?=\s|$)/g;
 var chmodCall = /\b(?:chmod|Chmod|chmodSync|lchmod|fchmod)\s*\(\s*[^,()]{1,300},\s*(0o?[0-7]{3,4})\b/g;
 var shellUmask = /(?:^|[\s;&|(])umask\s+(0{0,4}[0-7]{1,4})(?=\s|$|[;&|)])/g;
 var umaskCall = /\b(?:umask|Umask)\s*\(\s*(0o?[0-7]{0,4}|0)\s*\)/g;
-var commentLine100 = /^\s*(?:#|\/\/|\*|REM\b|::)/i;
+var commentLine101 = /^\s*(?:#|\/\/|\*|REM\b|::)/i;
 var documentation78 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var filePermissionsRule = {
   id: "file-permissions",
@@ -53082,7 +53180,7 @@ var filePermissionsRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine100.test(content) ? kindsIn(content).map((kind) => ({ line, kind })) : []
+        ({ line, content, added }) => added && !commentLine101.test(content) ? kindsIn(content).map((kind) => ({ line, kind })) : []
       );
       if (found.length === 0) {
         return [];
@@ -53178,7 +53276,7 @@ var weakHash = /\bhashlib\.(?:md5|sha1)\s*\(|\bhashlib\.new\(\s*["'](?:md5|sha1)
 var brokenCipher = /\bcreateCipher(?:iv)?\(\s*["'](?:des|des-ede3?|des3|rc4|rc2|bf|blowfish)(?:-[\w-]{1,20})?["']|\bCipher\.getInstance\(\s*"(?:DES|DESede|TripleDES|RC4|ARCFOUR|RC2|Blowfish)\b|\b(?:DES|DES3|ARC4|ARC2|Blowfish)\.new\(|\b(?:des\.New(?:TripleDES)?Cipher|rc4\.NewCipher)\(|\b(?:DES|TripleDES|RC2)\.Create\(/;
 var ecbMode = /\bMODE_ECB\b|(?<!RSA)\/ECB\/|\bcreateCipher(?:iv)?\(\s*["'][\w-]{1,30}-ecb["']|\bCipher\.getInstance\(\s*"AES"\s*\)|\bCipherMode\.ECB\b|\bmodes\.ECB\(/;
 var weakRandom = /\bMath\.random\(\)|\brandom\.(?:random|randint|randrange|choice|choices|sample|getrandbits)\(|\brand\(\)|\bmt_rand\(/;
-var commentLine101 = /^\s*(?:#|\/\/|\*|--)/;
+var commentLine102 = /^\s*(?:#|\/\/|\*|--)/;
 var minified = /\.min\.(?:js|mjs|cjs)$/i;
 var maxLineLength72 = 500;
 var documentation79 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
@@ -53195,7 +53293,7 @@ var weakCryptoRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine101.test(content) && content.length <= maxLineLength72 ? kindsIn2(content).map((kind) => ({ line, kind })) : []
+        ({ line, content, added }) => added && !commentLine102.test(content) && content.length <= maxLineLength72 ? kindsIn2(content).map((kind) => ({ line, kind })) : []
       );
       if (found.length === 0) {
         return [];
@@ -53254,7 +53352,7 @@ var settings30 = [
   // Nokogiri and libxml-ruby.
   /\bconfig\.(?:noent|dtdload)\b|\b(?:ParseOptions|Options)::(?:NOENT|DTDLOAD)\b/
 ];
-var commentLine102 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine103 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation80 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var xmlExternalEntitiesRule = {
   id: "xml-external-entities",
@@ -53269,7 +53367,7 @@ var xmlExternalEntitiesRule = {
         return [];
       }
       const lines = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine102.test(content) && settings30.some((pattern) => pattern.test(content)) ? [line] : []
+        ({ line, content, added }) => added && !commentLine103.test(content) && settings30.some((pattern) => pattern.test(content)) ? [line] : []
       );
       if (lines.length === 0) {
         return [];
@@ -53318,7 +53416,7 @@ var patterns = [
 var digest = /\bcreate(?:Hash|Hmac)\b|\bhmac\b|\.digest\s*\(/i;
 var allFields = /^\s*fields\s*=\s*["']__all__["']/;
 var filterSet = /\bFilterSet\b|(?:^|\/)filters?\.py$/;
-var commentLine103 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine104 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation81 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var massAssignmentRule = {
   id: "mass-assignment",
@@ -53335,7 +53433,7 @@ var massAssignmentRule = {
       const lines = patchLines(file.patch);
       const filters = filterSet.test(file.path) || lines.some(({ content }) => filterSet.test(content));
       const found = lines.flatMap(({ line, content, added }) => {
-        if (!added || commentLine103.test(content)) {
+        if (!added || commentLine104.test(content)) {
           return [];
         }
         const kinds3 = patterns.filter(([kind, pattern]) => pattern.test(content) && !(kind === "whole-request" && digest.test(content))).map(([kind]) => kind);
@@ -53591,7 +53689,7 @@ var languages7 = [
     )
   }
 ];
-var commentLine104 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine105 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation82 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var minified2 = /\.min\.(?:js|mjs|cjs)$/i;
 var maxLineLength73 = 1e3;
@@ -53609,7 +53707,7 @@ var redosRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(({ line, content, added }) => {
-        if (!added || commentLine104.test(content) || content.length > maxLineLength73) {
+        if (!added || commentLine105.test(content) || content.length > maxLineLength73) {
           return [];
         }
         const group = language.find(content).map(({ pattern, raw }) => ambiguousGroup(raw ? pattern : unescapeString(pattern))).find((match2) => match2 !== void 0);
@@ -53662,7 +53760,7 @@ var patterns2 = [
   // `iex (iwr ...)`, `iex ((New-Object Net.WebClient).DownloadString(...))`
   new RegExp(String.raw`\b(?:iex|Invoke-Expression)\s*\(+\s*(?:New-Object\b[^)]{0,200}\)\.)?${downloader}\b`, "i")
 ];
-var commentLine105 = /^\s*(?:#|\/\/|REM\b|::)/i;
+var commentLine106 = /^\s*(?:#|\/\/|REM\b|::)/i;
 var documentation83 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var firstUrl2 = /\b(https?):\/\/([^\s"'|)/:\\]+)/i;
 var remoteScriptRule = {
@@ -53726,7 +53824,7 @@ function commands3(patch) {
     if (startsHunk) {
       flush();
     }
-    if (commentLine105.test(content)) {
+    if (commentLine106.test(content)) {
       continue;
     }
     const continues = /\\\s*$/.test(content);
@@ -54480,7 +54578,7 @@ var languageStrings = [
   [/\.php$/i, /"[^"]*\$[a-zA-Z_]|"\s*\.\s*\$|\$\w+\s*\.\s*"/],
   [/\.cs$/i, /\$@?"[^"]*\{/]
 ];
-var commentLine106 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine107 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation86 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var sqlInjectionRule = {
   id: "sql-injection",
@@ -54522,7 +54620,7 @@ function findBuiltSql(patch, patterns3) {
     if (startsHunk) {
       pendingCall = void 0;
     }
-    if (commentLine106.test(content)) {
+    if (commentLine107.test(content)) {
       continue;
     }
     const call = sqlCall.exec(content) ?? sqlVariable.exec(content);
@@ -54735,6 +54833,7 @@ var defaultRules = [
   ingressSnippetAnnotationsRule,
   spoofableBotCheckRule,
   workflowAllSecretsRule,
+  nginxConfigRiskRule,
   sqlInjectionRule,
   insecureWebConfigRule,
   weakCryptoRule,
@@ -55220,6 +55319,7 @@ var ruleAreas = {
   "ingress-snippet-annotations": "infrastructure",
   "spoofable-bot-check": "supply-chain",
   "workflow-all-secrets": "supply-chain",
+  "nginx-config-risk": "infrastructure",
   "disabled-security-check": "code",
   "hidden-unicode": "code",
   "blanket-suppression": "code",
@@ -55365,6 +55465,7 @@ var ruleQuestions = {
   "ingress-snippet-annotations": "Who can create Ingresses for this controller, and do they need raw NGINX snippets?",
   "spoofable-bot-check": "Does the workflow check who opened the pull request, not just who triggered the run?",
   "workflow-all-secrets": "Does each step receive only the secrets it needs, by name?",
+  "nginx-config-risk": "Do the nginx locations, aliases, and proxies only serve what they are meant to?",
   "disabled-security-check": "Is turning off each security check intended, and limited to where it is needed?",
   "hidden-unicode": "Do the lines with hidden characters do what they appear to do?",
   "blanket-suppression": "Can the blanket suppressions name the rules they skip?",
@@ -55514,6 +55615,7 @@ var ruleSections = {
   "ingress-snippet-annotations": "Ingress Snippet Annotations",
   "spoofable-bot-check": "Spoofable Bot Checks",
   "workflow-all-secrets": "Workflows Exposing Every Secret",
+  "nginx-config-risk": "Risky nginx Configuration",
   "sql-injection": "SQL Injection",
   "insecure-web-config": "Insecure Web Configuration",
   "weak-crypto": "Weak Cryptography",
