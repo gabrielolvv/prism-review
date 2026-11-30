@@ -1044,6 +1044,12 @@ import {
   testBrowserSecretKeySkipsUserKeysAndServerCode
 } from "./unit/browser-secret-key.test.js";
 import {
+  testIngressSnippetAnnotationsReadsEachForm,
+  testIngressSnippetAnnotationsReportsOneFindingPerFile,
+  testIngressSnippetAnnotationsSkipsSafeAndTemplatedSettings,
+  testIngressSnippetAnnotationsSkipsTestsAndCanBeDisabled
+} from "./unit/ingress-snippet-annotations.test.js";
+import {
   testConfigChangeReportsExtendedFiles,
   testParseExtendsReadsBothForms,
   testResolveConfigLimitsTheDepth,
@@ -1788,6 +1794,10 @@ const tests: Array<[string, Test]> = [
   ["browser-secret-key reads each source", testBrowserSecretKeyReadsEachSource],
   ["browser-secret-key skips user keys and server code", testBrowserSecretKeySkipsUserKeysAndServerCode],
   ["browser-secret-key skips tests and can be disabled", testBrowserSecretKeySkipsTestsAndCanBeDisabled],
+  ["ingress-snippet-annotations reports one finding per file", testIngressSnippetAnnotationsReportsOneFindingPerFile],
+  ["ingress-snippet-annotations reads each form", testIngressSnippetAnnotationsReadsEachForm],
+  ["ingress-snippet-annotations skips safe and templated settings", testIngressSnippetAnnotationsSkipsSafeAndTemplatedSettings],
+  ["ingress-snippet-annotations skips tests and can be disabled", testIngressSnippetAnnotationsSkipsTestsAndCanBeDisabled],
   ["text output lists findings by severity", testRenderTextListsFindingsBySeverity],
   ["text output shows info findings when asked", testRenderTextShowsInfoFindingsWhenAsked],
   ["text output is colored only when asked", testRenderTextColorsOnlyWhenAsked],

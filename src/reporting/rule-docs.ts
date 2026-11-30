@@ -112,6 +112,7 @@ export const ruleSections: Readonly<Record<string, string>> = {
   "release-cache-poisoning": "Release Cache Poisoning",
   "production-source-map": "Production Source Maps",
   "browser-secret-key": "Secret Keys in the Browser",
+  "ingress-snippet-annotations": "Ingress Snippet Annotations",
   "sql-injection": "SQL Injection",
   "insecure-web-config": "Insecure Web Configuration",
   "weak-crypto": "Weak Cryptography",
