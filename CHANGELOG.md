@@ -2,6 +2,12 @@
 
 All notable changes to Prism Review are documented in this file.
 
+## 0.172.0 - 2026-11-30
+
+### Added
+
+- `mqtt-anonymous-access` rule: flags MQTT brokers that let clients connect without a login, so anyone who can reach the port can read and publish to the topics the ACL leaves open and send commands to the devices that trust the broker. It reads Mosquitto's `allow_anonymous true` in configs, ConfigMaps, scripts, and Terraform, EMQX's `allow_anonymous = true` and `EMQX_ALLOW_ANONYMOUS`, VerneMQ's `allow_anonymous = on` and `DOCKER_VERNEMQ_ALLOW_ANONYMOUS`, and RabbitMQ's `mqtt.allow_anonymous = true`, and reports high when the file also listens on every interface or publishes an MQTT port. Brokers on `127.0.0.1`, EMQX's internal zone, other protocols, messages and checks, examples, and tests are skipped. On 4,725 files from GitHub's code search it reports 1,790 in 1,480 repositories, 1,388 of them high.
+
 ## 0.171.0 - 2026-11-30
 
 ### Added
