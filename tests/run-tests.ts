@@ -1116,6 +1116,12 @@ import {
   testLongLivedServiceAccountTokenSkipsTestsAndCanBeDisabled
 } from "./unit/long-lived-service-account-token.test.js";
 import {
+  testMqttAnonymousAccessReadsEachForm,
+  testMqttAnonymousAccessReportsOneFindingPerFile,
+  testMqttAnonymousAccessSkipsLocalAndAuthenticatedBrokers,
+  testMqttAnonymousAccessSkipsTestsAndCanBeDisabled
+} from "./unit/mqtt-anonymous-access.test.js";
+import {
   testConfigChangeReportsExtendedFiles,
   testParseExtendsReadsBothForms,
   testResolveConfigLimitsTheDepth,
@@ -1908,6 +1914,10 @@ const tests: Array<[string, Test]> = [
   ["long-lived-service-account-token reads each form", testLongLivedServiceAccountTokenReadsEachForm],
   ["long-lived-service-account-token skips lookups and short tokens", testLongLivedServiceAccountTokenSkipsLookupsAndShortTokens],
   ["long-lived-service-account-token skips tests and can be disabled", testLongLivedServiceAccountTokenSkipsTestsAndCanBeDisabled],
+  ["mqtt-anonymous-access reports one finding per file", testMqttAnonymousAccessReportsOneFindingPerFile],
+  ["mqtt-anonymous-access reads each form", testMqttAnonymousAccessReadsEachForm],
+  ["mqtt-anonymous-access skips local and authenticated brokers", testMqttAnonymousAccessSkipsLocalAndAuthenticatedBrokers],
+  ["mqtt-anonymous-access skips tests and can be disabled", testMqttAnonymousAccessSkipsTestsAndCanBeDisabled],
   ["text output lists findings by severity", testRenderTextListsFindingsBySeverity],
   ["text output shows info findings when asked", testRenderTextShowsInfoFindingsWhenAsked],
   ["text output is colored only when asked", testRenderTextColorsOnlyWhenAsked],

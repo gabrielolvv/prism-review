@@ -113,6 +113,7 @@ import { allowAllNetworkPolicyRule } from "./allow-all-network-policy.js";
 import { cognitoGuestAccessRule } from "./cognito-guest-access.js";
 import { gcpDefaultServiceAccountRule } from "./gcp-default-service-account.js";
 import { longLivedServiceAccountTokenRule } from "./long-lived-service-account-token.js";
+import { mqttAnonymousAccessRule } from "./mqtt-anonymous-access.js";
 import { dependencyRiskRule } from "./dependency-risk.js";
 import { destructiveMigrationRule } from "./destructive-migration.js";
 import { disabledSecurityCheckRule } from "./disabled-security-check.js";
@@ -269,6 +270,7 @@ export const defaultRules: Rule[] = [
   cognitoGuestAccessRule,
   gcpDefaultServiceAccountRule,
   longLivedServiceAccountTokenRule,
+  mqttAnonymousAccessRule,
   sqlInjectionRule,
   insecureWebConfigRule,
   weakCryptoRule,
