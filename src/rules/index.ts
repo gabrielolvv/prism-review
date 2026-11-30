@@ -108,6 +108,7 @@ import { nginxConfigRiskRule } from "./nginx-config-risk.js";
 import { openProxyRule } from "./open-proxy.js";
 import { webviewJsBridgeRule } from "./webview-js-bridge.js";
 import { remoteShellNoAuthRule } from "./remote-shell-no-auth.js";
+import { longLivedCloudKeyRule } from "./long-lived-cloud-key.js";
 import { dependencyRiskRule } from "./dependency-risk.js";
 import { destructiveMigrationRule } from "./destructive-migration.js";
 import { disabledSecurityCheckRule } from "./disabled-security-check.js";
@@ -259,6 +260,7 @@ export const defaultRules: Rule[] = [
   openProxyRule,
   webviewJsBridgeRule,
   remoteShellNoAuthRule,
+  longLivedCloudKeyRule,
   sqlInjectionRule,
   insecureWebConfigRule,
   weakCryptoRule,

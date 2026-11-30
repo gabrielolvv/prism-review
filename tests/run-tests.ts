@@ -1086,6 +1086,12 @@ import {
   testRemoteShellNoAuthSkipsTestsAndCanBeDisabled
 } from "./unit/remote-shell-no-auth.test.js";
 import {
+  testLongLivedCloudKeyReadsEachForm,
+  testLongLivedCloudKeyReportsOneFindingPerFile,
+  testLongLivedCloudKeySkipsReferencesAndFederation,
+  testLongLivedCloudKeySkipsTestsAndCanBeDisabled
+} from "./unit/long-lived-cloud-key.test.js";
+import {
   testConfigChangeReportsExtendedFiles,
   testParseExtendsReadsBothForms,
   testResolveConfigLimitsTheDepth,
@@ -1858,6 +1864,10 @@ const tests: Array<[string, Test]> = [
   ["remote-shell-no-auth reads each tool", testRemoteShellNoAuthReadsEachTool],
   ["remote-shell-no-auth skips local and authenticated tools", testRemoteShellNoAuthSkipsLocalAndAuthenticatedTools],
   ["remote-shell-no-auth skips tests and can be disabled", testRemoteShellNoAuthSkipsTestsAndCanBeDisabled],
+  ["long-lived-cloud-key reports one finding per file", testLongLivedCloudKeyReportsOneFindingPerFile],
+  ["long-lived-cloud-key reads each form", testLongLivedCloudKeyReadsEachForm],
+  ["long-lived-cloud-key skips references and federation", testLongLivedCloudKeySkipsReferencesAndFederation],
+  ["long-lived-cloud-key skips tests and can be disabled", testLongLivedCloudKeySkipsTestsAndCanBeDisabled],
   ["text output lists findings by severity", testRenderTextListsFindingsBySeverity],
   ["text output shows info findings when asked", testRenderTextShowsInfoFindingsWhenAsked],
   ["text output is colored only when asked", testRenderTextColorsOnlyWhenAsked],
