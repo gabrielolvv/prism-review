@@ -189,6 +189,7 @@ This roadmap is intentionally staged so the project grows like a real developer 
 - Open forward proxies in Apache, Squid, and nginx (0.164.0).
 - Android WebView JavaScript bridges that load untrusted pages (0.165.0).
 - `kubectl proxy`, code-server, ttyd, GoTTY, and VNC opened without a login (0.166.0).
+- Long-lived AWS, Google Cloud, and Azure keys created in infrastructure code (0.167.0).
 
 ## Later
 

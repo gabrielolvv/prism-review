@@ -2,6 +2,12 @@
 
 All notable changes to Prism Review are documented in this file.
 
+## 0.167.0 - 2026-11-30
+
+### Added
+
+- `long-lived-cloud-key` rule: warns about infrastructure code that creates cloud credentials valid for months or years, whose secret stays in the deployment's state and is usually copied into CI settings: AWS access keys, Google Cloud service account keys, and Azure application and service principal secrets, in Terraform, CloudFormation, the CDK, and Pulumi. References to existing keys, federation resources, tests, and examples are not reported. On 4,246 files from GitHub's code search, it reports 2,723 in 2,233 repositories.
+
 ## 0.166.0 - 2026-11-30
 
 ### Added
