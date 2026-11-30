@@ -2,6 +2,12 @@
 
 All notable changes to Prism Review are documented in this file.
 
+## 0.163.0 - 2026-11-30
+
+### Added
+
+- `nginx-config-risk` rule: reports nginx settings that let requests reach more than the configuration means to serve: an `alias` ending in a slash under a prefix `location` that does not, which opens the folder above to path traversal, and `proxy_pass` to a host from the request, which allows server-side request forgery (high), and `$uri` or `$document_uri` in redirects and headers, which nginx decodes and so allows header injection (warning). Matching slashes, regular expression and `internal` locations, fixed upstreams, `$request_uri`, tests, and documentation are not reported. On 1,769 nginx configurations from GitHub's code search, it reports 40 in 40 repositories.
+
 ## 0.162.0 - 2026-11-30
 
 ### Added
