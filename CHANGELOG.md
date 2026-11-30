@@ -2,6 +2,12 @@
 
 All notable changes to Prism Review are documented in this file.
 
+## 0.160.0 - 2026-11-30
+
+### Added
+
+- `ingress-snippet-annotations` rule: warns about ingress controllers that let anyone who can create an Ingress add raw NGINX configuration and, through the controller's service account, read the cluster's Secrets, as in CVE-2021-25742. It reads ingress-nginx's `allow-snippet-annotations` in ConfigMaps, Helm values, `--set`, Terraform, and `kubectl patch`, `annotations-risk-level: Critical`, and F5 NGINX's `enableSnippets` and `-enable-snippets`. Settings turned off, chart templates that set the value only when asked, scripts that check it, and test and local clusters are not reported. On 3,556 files from GitHub's code search, it reports 1,215 in 902 repositories, 351 of them copies of ingress-nginx's own manifests from before 1.9.
+
 ## 0.159.0 - 2026-11-30
 
 ### Added
