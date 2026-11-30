@@ -139,6 +139,7 @@ export const ruleAreas: Readonly<Record<string, Area>> = {
   "production-source-map": "code",
   "browser-secret-key": "secrets",
   "ingress-snippet-annotations": "infrastructure",
+  "spoofable-bot-check": "supply-chain",
   "disabled-security-check": "code",
   "hidden-unicode": "code",
   "blanket-suppression": "code",

@@ -111,6 +111,7 @@ export const ruleIds: readonly string[] = [
   "production-source-map",
   "browser-secret-key",
   "ingress-snippet-annotations",
+  "spoofable-bot-check",
   "sql-injection",
   "insecure-web-config",
   "weak-crypto",

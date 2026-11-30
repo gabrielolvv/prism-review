@@ -1050,6 +1050,12 @@ import {
   testIngressSnippetAnnotationsSkipsTestsAndCanBeDisabled
 } from "./unit/ingress-snippet-annotations.test.js";
 import {
+  testSpoofableBotCheckReadsEachForm,
+  testSpoofableBotCheckReportsOneFindingPerFile,
+  testSpoofableBotCheckSkipsAuthorChecksAndUnprivilegedTriggers,
+  testSpoofableBotCheckSkipsExamplesAndCanBeDisabled
+} from "./unit/spoofable-bot-check.test.js";
+import {
   testConfigChangeReportsExtendedFiles,
   testParseExtendsReadsBothForms,
   testResolveConfigLimitsTheDepth,
@@ -1798,6 +1804,10 @@ const tests: Array<[string, Test]> = [
   ["ingress-snippet-annotations reads each form", testIngressSnippetAnnotationsReadsEachForm],
   ["ingress-snippet-annotations skips safe and templated settings", testIngressSnippetAnnotationsSkipsSafeAndTemplatedSettings],
   ["ingress-snippet-annotations skips tests and can be disabled", testIngressSnippetAnnotationsSkipsTestsAndCanBeDisabled],
+  ["spoofable-bot-check reports one finding per file", testSpoofableBotCheckReportsOneFindingPerFile],
+  ["spoofable-bot-check reads each form", testSpoofableBotCheckReadsEachForm],
+  ["spoofable-bot-check skips author checks and unprivileged triggers", testSpoofableBotCheckSkipsAuthorChecksAndUnprivilegedTriggers],
+  ["spoofable-bot-check skips examples and can be disabled", testSpoofableBotCheckSkipsExamplesAndCanBeDisabled],
   ["text output lists findings by severity", testRenderTextListsFindingsBySeverity],
   ["text output shows info findings when asked", testRenderTextShowsInfoFindingsWhenAsked],
   ["text output is colored only when asked", testRenderTextColorsOnlyWhenAsked],
