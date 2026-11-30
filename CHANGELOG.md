@@ -2,6 +2,12 @@
 
 All notable changes to Prism Review are documented in this file.
 
+## 0.159.0 - 2026-11-30
+
+### Added
+
+- `browser-secret-key` rule: reports API clients allowed in the browser with `dangerouslyAllowBrowser: true`, the switch of the OpenAI, Anthropic, Groq, and other Stainless SDKs, and given a key that the build puts in the page. A public build variable, such as `VITE_` or `NEXT_PUBLIC_`, or a key written in the code is high; another environment variable, which reaches the browser only if the bundler inlines it, is a warning. Keys users supply, placeholders, server code, the SDKs' own definitions, tests, and examples are not reported. On 4,072 files from GitHub's code search, 3,860 of them turning the switch on, it reports 1,747 in 1,532 repositories.
+
 ## 0.158.0 - 2026-11-18
 
 ### Added
