@@ -52,7 +52,8 @@ export function testIngressSnippetAnnotationsSkipsSafeAndTemplatedSettings(): vo
     ["deploy/nginx-ingress/deployment.yaml", ["          - -enable-snippets=false"]],
     // The chart's own template, which sets the value only when asked, and comments.
     ["charts/ingress-nginx/templates/controller-configmap.yaml", ["{{- if .Values.controller.allowSnippetAnnotations }}", "  allow-snippet-annotations: \"true\"", "{{- end }}"]],
-    ["k8s/ingress-nginx/values.yaml", ["  # allowSnippetAnnotations: true"]]
+    ["k8s/ingress-nginx/values.yaml", ["  # allowSnippetAnnotations: true"]],
+    ["scripts/check-ingress.sh", ["[[ \"$allow\" == \"true\" ]] || printf '%s\\n' 'set allow-snippet-annotations: \"true\" first'"]]
   ];
   for (const [path, lines] of cases) {
     assert.deepEqual(findings([added(path, lines)]), [], `${path}: ${lines.join(" | ")}`);

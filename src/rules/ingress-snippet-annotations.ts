@@ -11,6 +11,8 @@ const settingsFile = /\.(?:ya?ml|json|tf|hcl|sh|bash|tpl|tmpl|toml)$|(?:^|\/)(?:
 const documentation = /\.(?:md|mdx|markdown|rst|txt|adoc|html?)$/i;
 const ciOrTestSetup = /(?:^|[\/_.-])(?:e2e|integ|tests?|testdata|fixtures?|examples?|samples?|demos?|kind|minikube|local|dev)(?:[\/_.-]|$)|(?:^|\/)(?:hack|docs?)\//i;
 const commentLine = /^\s*(?:#|\/\/|\*)/;
+// Scripts that print or check the setting rather than set it.
+const checkOrMessage = /\b(?:echo|printf|grep|jq|yq)\b|^\s*(?:\[\[|if\s+\[)/;
 
 const trueValue = String.raw`["']?(?:true|True|TRUE)["']?`;
 // ingress-nginx: snippets allowed in its ConfigMap, Helm values, `--set`, and Terraform's `helm_release`.
@@ -29,7 +31,7 @@ const templateCondition = /\{\{-?\s*(?:if|with)\b/;
 function settings(lines: PatchLine[]): Found[] {
   const found: Found[] = [];
   lines.forEach(({ line, content, added }, index) => {
-    if (!added || commentLine.test(content)) {
+    if (!added || commentLine.test(content) || checkOrMessage.test(content)) {
       return;
     }
     if (templateCondition.test(lines[index - 1]?.content ?? "")) {
