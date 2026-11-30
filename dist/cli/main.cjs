@@ -15483,6 +15483,7 @@ var ruleIds = [
   "nginx-config-risk",
   "open-proxy",
   "webview-js-bridge",
+  "remote-shell-no-auth",
   "sql-injection",
   "insecure-web-config",
   "weak-crypto",
@@ -15956,6 +15957,9 @@ var prismConfigSchema = object({
       enabled: boolean2().default(true)
     }).prefault({}),
     webviewJsBridge: object({
+      enabled: boolean2().default(true)
+    }).prefault({}),
+    remoteShellNoAuth: object({
       enabled: boolean2().default(true)
     }).prefault({}),
     plaintextCredentials: object({
@@ -26693,7 +26697,7 @@ var mcpServerConfigRule = {
       const lineNumbers = found.map(({ line }) => line);
       const { text } = describeLines(lineNumbers);
       const kinds3 = new Set(found.map(({ kind }) => kind));
-      const phrases9 = [
+      const phrases10 = [
         ...kinds3.has("secret") ? [`writes ${named(found, "secret")} in plain text, so the token is committed to the repository, where anyone who can read it, a fork, or its history can use it`] : [],
         ...kinds3.has("unpinned") ? [`starts ${named(found, "unpinned")} without a fixed version, so every start runs whatever was published last, with the tokens, files, and tools the server is given`] : [],
         ...kinds3.has("http") ? [`reaches ${named(found, "http")} over plain HTTP, so anyone on the network can read the requests and change the tool results the model acts on`] : []
@@ -26706,7 +26710,7 @@ var mcpServerConfigRule = {
           file: file.path,
           line: lineNumbers[0],
           lines: lineNumbers,
-          message: `In ${text.charAt(0).toLowerCase()}${text.slice(1)}, the MCP configuration ${listOf(phrases9)}.`,
+          message: `In ${text.charAt(0).toLowerCase()}${text.slice(1)}, the MCP configuration ${listOf(phrases10)}.`,
           recommendation: "Read tokens from the environment or the client's prompts, such as `${env:GITHUB_TOKEN}` or VS Code's `${input:github-token}`, and rotate any token that was committed. Pin server packages and images to a version or digest, such as `@modelcontextprotocol/server-github@2025.4.8` or `image@sha256:...`, and reach remote servers over HTTPS."
         }
       ];
@@ -29438,7 +29442,7 @@ var workflowAllSecretsRule = {
       const lineNumbers = found.map(({ line }) => line);
       const { text } = describeLines(lineNumbers);
       const high3 = found.some((entry3) => entry3.dumped);
-      const phrases9 = [
+      const phrases10 = [
         ...found.some(({ kind }) => kind === "all") ? ["passes every secret at once with `toJSON(secrets)`"] : [],
         ...found.some(({ kind }) => kind === "dynamic") ? ["reads `secrets[...]` with a computed name, which makes GitHub send every secret to the runner"] : []
       ];
@@ -29450,7 +29454,7 @@ var workflowAllSecretsRule = {
           file: file.path,
           line: lineNumbers[0],
           lines: lineNumbers,
-          message: `In ${text.charAt(0).toLowerCase()}${text.slice(1)}, the workflow ${listOf(phrases9)}. Any action or script that runs there can read all of the repository's and organization's secrets, not just the ones the step needs${high3 ? ", and this step writes them to a file or the log, where GitHub's masking of single values can miss them" : ""}.`,
+          message: `In ${text.charAt(0).toLowerCase()}${text.slice(1)}, the workflow ${listOf(phrases10)}. Any action or script that runs there can read all of the repository's and organization's secrets, not just the ones the step needs${high3 ? ", and this step writes them to a file or the log, where GitHub's masking of single values can miss them" : ""}.`,
           recommendation: "Pass each secret the step needs by name, such as `env: NPM_TOKEN: ${{ secrets.NPM_TOKEN }}`, and pick secrets for a matrix or input with a fixed mapping or an environment per target instead of `secrets[...]`."
         }
       ];
@@ -29692,6 +29696,88 @@ var webviewJsBridgeRule = {
   }
 };
 
+// src/rules/remote-shell-no-auth.ts
+var startupFile = /\.(?:sh|bash|zsh|ps1|service|ya?ml|toml|conf|ini|env)$|(?:^|\/)(?:Dockerfile[^/]*|Containerfile|[^/]*\.dockerfile|Procfile|Makefile|supervisord\.conf|entrypoint[^/]*)$/i;
+var documentation76 = /\.(?:md|mdx|markdown|rst|txt|adoc|html?)$/i;
+var ciOrTestSetup29 = /(?:^|[\/_.-])(?:e2e|integ\w*|tests?|testdata|fixtures?|examples?|samples?|demos?|local|dev|devcontainer)(?:[\/_.-]|$)|(?:^|\/)(?:hack|docs?|\.devcontainer)\//i;
+var commandCatalog = /gtfo|exploit|payload|datasets?\/|knowledge|cheat-?sheet|wordlist/i;
+var commentLine97 = /^\s*(?:#|\/\/|REM\b|::)/i;
+var echoed = /\b(?:echo|printf|info|warn|log|debug|say|msg|note)\b\s+["']|\b(?:echo|printf)\b|^\s*-?\s*["']?(?:code|template|example|description|title)["']?\s*:/;
+var kubectlProxy = /\bkubectl\s+proxy\b[^\n]*--address[=\s]+["']?(?:0\.0\.0\.0|::|\*)/;
+var codeServerFlag = /\bcode-server\b[^\n]*--auth[=\s]+["']?none\b/;
+var codeServerConfig = /^\s*auth\s*:\s*["']?none\b/;
+var codeServerLocal = /--(?:bind-addr|host)[=\s]+["']?(?:127\.0\.0\.1|localhost)\b/;
+var ttyd = /(?:^|[\s"'\/;&|])ttyd\s/;
+var shellCommand = /\s(?:bash|sh|zsh|fish|login|su|tmux|screen|\/bin\/\w+|\/usr\/bin\/\w+)\b/;
+var ttydGuard = /\s(?:-c|--credential)[=\s]|\s(?:-i|--interface)[=\s]+["']?(?:lo|127\.0\.0\.1|localhost|\/)|--auth-header/;
+var gottyWritable = /\bgotty\b[^\n]*\s(?:-w|--permit-write)\b/;
+var gottyGuard = /\s(?:-c|--credential)[=\s]|--address[=\s]+["']?(?:127\.0\.0\.1|localhost)/;
+var vncNoPassword = /\bx11vnc\b[^\n]*\s-nopw\b|\bSecurityTypes[=\s]+["']?None\b|\bvncserver\b[^\n]*-SecurityTypes[=\s]+["']?None\b/i;
+var vncLocalOnly = /\s-localhost\b|-rfbport[^\n]*\s-listen\s+(?:127\.0\.0\.1|localhost)|\blocalhost\s*=\s*(?:yes|1)\b/i;
+function exposures4(path2, lines) {
+  const found = [];
+  const codeServerFile = /code-server[^\n]*\.ya?ml$/i.test(path2);
+  for (const { line, content, added } of lines) {
+    if (!added || commentLine97.test(content) || echoed.test(content)) {
+      continue;
+    }
+    const command2 = ` ${content.replace(/["',[\]]/g, " ")}`;
+    if (kubectlProxy.test(command2)) {
+      found.push({ line, kind: "kubectlProxy" });
+    } else if (codeServerFlag.test(command2) && !codeServerLocal.test(command2) || codeServerFile && codeServerConfig.test(command2)) {
+      found.push({ line, kind: "codeServer" });
+    } else if (ttyd.test(command2) && shellCommand.test(command2.slice(command2.search(ttyd))) && !ttydGuard.test(command2)) {
+      found.push({ line, kind: "ttyd" });
+    } else if (gottyWritable.test(command2) && !gottyGuard.test(command2)) {
+      found.push({ line, kind: "gotty" });
+    } else if (vncNoPassword.test(command2) && !vncLocalOnly.test(command2)) {
+      found.push({ line, kind: "vnc" });
+    }
+  }
+  return found;
+}
+var phrases9 = {
+  kubectlProxy: "runs `kubectl proxy` on every interface, which hands its cluster credentials to anyone who reaches the port",
+  codeServer: "runs code-server with `--auth none`, an editor and terminal in the browser without a password",
+  ttyd: "serves a shell with ttyd, which listens on every interface by default, without a `-c` login",
+  gotty: "serves a writable terminal with GoTTY's `-w` without a `-c` login",
+  vnc: "runs a VNC server without a password"
+};
+var remoteShellNoAuthRule = {
+  id: "remote-shell-no-auth",
+  description: "Flags tools that give a shell, desktop, or cluster access over the network without a login: `kubectl proxy` on every interface, code-server with `--auth none`, ttyd and writable GoTTY without credentials, and VNC without a password.",
+  run({ files, config: config3 }) {
+    if (!config3.rules.remoteShellNoAuth.enabled) {
+      return [];
+    }
+    const testGlobs = config3.rules.missingTests.testGlobs;
+    return files.flatMap((file) => {
+      if (!startupFile.test(file.path) || file.patch === void 0 || documentation76.test(file.path) || commandCatalog.test(file.path) || ciOrTestSetup29.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
+        return [];
+      }
+      const found = exposures4(file.path, patchLines(file.patch));
+      if (found.length === 0) {
+        return [];
+      }
+      const lineNumbers = [...new Set(found.map(({ line }) => line))].sort((left, right) => left - right);
+      const { text } = describeLines(lineNumbers);
+      const kinds3 = Object.keys(phrases9).filter((kind) => found.some((entry3) => entry3.kind === kind));
+      return [
+        {
+          ruleId: "remote-shell-no-auth",
+          title: "Remote shell or desktop without a login",
+          severity: "high",
+          file: file.path,
+          line: lineNumbers[0],
+          lines: lineNumbers,
+          message: `In ${text.charAt(0).toLowerCase()}${text.slice(1)}, the change ${listOf(kinds3.map((kind) => phrases9[kind]))}. Anyone who can reach the port runs commands as the service's user, with the files and credentials on that machine.`,
+          recommendation: "Keep these tools on `127.0.0.1` and reach them through SSH or `kubectl port-forward`, or put a login in front: code-server's password, ttyd's and GoTTY's `-c user:password` behind TLS, or a VNC password. Use `kubectl port-forward` to a single service instead of `kubectl proxy --address=0.0.0.0`."
+        }
+      ];
+    });
+  }
+};
+
 // src/rules/dependency-risk.ts
 var ecosystemHints = [
   [/package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock/, "Node.js"],
@@ -29759,7 +29845,7 @@ var migrationName = /(?:^|\/)versions\/[^/]+$|(?:^|\/)[Vv]?\d[^/]*$/;
 var rollbackFile = /(?:^|[._/-])down\.sql$|(?:^|\/)U\d[^/]*__[^/]*\.sql$/i;
 var rollbackStart = /^\s*(?:def\s+(?:self\.)?down(?:grade)?\b|(?:(?:public|protected|private|internal|override|static|async|export|function|void)\s+)*[Dd]own\s*\(|(?:module\.)?exports\.down\s*=|down\s*:\s*(?:async\s*)?(?:function\b|\()|func\s+(?:[Dd]own\w*|\w*Down\w*)\s*\()|^\s*--\s*(?:\+(?:goose|migrate)\s+down|migrate:down)\b/i;
 var forwardStart = /^\s*(?:def\s+(?:self\.)?(?:up(?:grade)?|change)\b|(?:(?:public|protected|private|internal|override|static|async|export|function|void)\s+)*[Uu]p\s*\(|(?:module\.)?exports\.up\s*=|up\s*:\s*(?:async\s*)?(?:function\b|\()|func\s+(?:[Uu]p\w*|\w*Up\w*)\s*\()|^\s*--\s*(?:\+(?:goose|migrate)\s+up|migrate:up)\b/i;
-var commentLine97 = /^\s*(?:--|#|\/\/|\/\*|\*)/;
+var commentLine98 = /^\s*(?:--|#|\/\/|\/\*|\*)/;
 var operationDefinition = /^\s*(?:class|def|module|raise|throw)\s/;
 var definition3 = /^(\s*)(?:(?:public|protected|private|internal|override|static|async|export|void)\s+)*(?:def\s+(?:self\.)?|function\s+|func\s+(?:\([^)]*\)\s*)?)(\w+)/;
 var destructiveMigrationRule = {
@@ -29817,7 +29903,7 @@ function findChanges(path2, patch) {
     if (sql) {
       ({ code: code4, inBlockComment } = stripSqlComments(content, inBlockComment));
     }
-    if (!added || rollbackIndent !== void 0 || commentLine97.test(code4) || operationDefinition.test(code4)) {
+    if (!added || rollbackIndent !== void 0 || commentLine98.test(code4) || operationDefinition.test(code4)) {
       continue;
     }
     for (const { kind, pattern } of kinds) {
@@ -29914,10 +30000,10 @@ var csrf = {
   ]
 };
 var checks = [tls, token, csrf];
-var commentLine98 = /^\s*(?:#|\/\/|\/\*|\*)/;
+var commentLine99 = /^\s*(?:#|\/\/|\/\*|\*)/;
 var importLine2 = /^\s*(?:from\s+[\w.]+\s+import|import)\b/;
 var definitionLine3 = /^\s*(?:func\s|(?:(?:public|protected|private|internal|abstract|final|static|sealed|open|data)\s+)*(?:class|interface|enum|record|object)\s+\w)/;
-var documentation76 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
+var documentation77 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var disabledSecurityCheckRule = {
   id: "disabled-security-check",
   description: "Flags code that turns off TLS certificate verification, token signature checks, or CSRF protection.",
@@ -29927,11 +30013,11 @@ var disabledSecurityCheckRule = {
     }
     const testGlobs = config3.rules.missingTests.testGlobs;
     return files.flatMap((file) => {
-      if (file.patch === void 0 || documentation76.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
+      if (file.patch === void 0 || documentation77.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
         return [];
       }
       const found = addedLines(file.patch).flatMap(
-        ({ line, content }) => commentLine98.test(content) || importLine2.test(content) || definitionLine3.test(content) ? [] : checksIn(content).map((check) => ({ line, check }))
+        ({ line, content }) => commentLine99.test(content) || importLine2.test(content) || definitionLine3.test(content) ? [] : checksIn(content).map((check) => ({ line, check }))
       );
       if (found.length === 0) {
         return [];
@@ -31789,8 +31875,8 @@ var kinds2 = [
 var capabilityKind = kinds2[1];
 var capabilityItem = /^\s*-\s*["']?(?:CAP_)?(?:ALL|SYS_ADMIN)["']?\s*(?:#.*)?$/;
 var mappingKey = /^\s*([\w-]+)\s*:\s*(?:#.*)?$/;
-var commentLine99 = /^\s*#/;
-var documentation77 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
+var commentLine100 = /^\s*#/;
+var documentation78 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var privilegedContainerRule = {
   id: "privileged-container",
   description: "Flags containers that run privileged, mount the Docker socket, or share the host's namespaces.",
@@ -31800,7 +31886,7 @@ var privilegedContainerRule = {
     }
     const testGlobs = config3.rules.missingTests.testGlobs;
     return files.flatMap((file) => {
-      if (file.patch === void 0 || documentation77.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
+      if (file.patch === void 0 || documentation78.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
         return [];
       }
       const found = findSettings2(file.patch);
@@ -31833,7 +31919,7 @@ function findSettings2(patch) {
     if (startsHunk) {
       listKey2 = "";
     }
-    if (commentLine99.test(content)) {
+    if (commentLine100.test(content)) {
       continue;
     }
     const key2 = mappingKey.exec(content)?.[1];
@@ -31867,7 +31953,7 @@ var labels20 = {
 };
 var dockerfile = /(?:^|\/)(?:(?:Dockerfile|Containerfile)(?:\.[\w.-]{1,100})?|[\w.-]{1,100}\.(?:dockerfile|containerfile))$/i;
 var instruction = /^\s*([A-Za-z]{2,11})\s+(.*)$/;
-var commentLine100 = /^\s*#/;
+var commentLine101 = /^\s*#/;
 var secretWords3 = /* @__PURE__ */ new Set(["password", "passwd", "secret", "token", "apikey", "credential", "credentials"]);
 var secretPairs3 = [
   ["api", "key"],
@@ -31943,7 +32029,7 @@ function readInstructions(patch) {
     if (startsHunk) {
       current = void 0;
     }
-    if (commentLine100.test(content)) {
+    if (commentLine101.test(content)) {
       continue;
     }
     const continues = /\\\s*$/.test(content);
@@ -32033,7 +32119,7 @@ var settings29 = [
   }
 ];
 var allowsEverything = settings29[0];
-var commentLine101 = /^\s*(?:#|\/\/)/;
+var commentLine102 = /^\s*(?:#|\/\/)/;
 var effect2 = /\b[Ee]ffect["']?\s*[=:]\s*["']?(Allow|Deny)\b/;
 var statementReach = 15;
 var insecureInfrastructureRule = {
@@ -32074,7 +32160,7 @@ var insecureInfrastructureRule = {
 function findSettings3(lines, terraform2) {
   const found = [];
   for (const [index, { line, content, added }] of lines.entries()) {
-    if (!added || commentLine101.test(content)) {
+    if (!added || commentLine102.test(content)) {
       continue;
     }
     for (const setting of settings29) {
@@ -32125,7 +32211,7 @@ var labels21 = {
   escalation: "allows the escalate, bind, or impersonate verbs, which grant more than the role holds"
 };
 var yamlFile5 = /\.ya?ml$/i;
-var documentation78 = /(?:^|\/)docs?\//i;
+var documentation79 = /(?:^|\/)docs?\//i;
 var rbacMarker = /^\s*kind\s*:\s*["']?(?:Cluster)?Role(?:Binding)?["']?\s*$|^\s*(?:roleRef|apiGroups)\s*:/;
 var listKey = /^\s*(?:-\s+)?(verbs|resources|apiGroups)\s*:\s*(.*)$/;
 var listItem = /^\s*-\s*(.*?)\s*(?:#.*)?$/;
@@ -32133,7 +32219,7 @@ var wildcard = /^["']?\*["']?$/;
 var clusterAdmin = /^\s*name\s*:\s*["']?cluster-admin["']?\s*(?:#.*)?$/;
 var everyone = /^\s*(?:-\s+)?name\s*:\s*["']?system:(?:anonymous|unauthenticated|authenticated)["']?\s*(?:#.*)?$/;
 var escalationVerbs = /* @__PURE__ */ new Set(["escalate", "bind", "impersonate"]);
-var commentLine102 = /^\s*#/;
+var commentLine103 = /^\s*#/;
 var kubernetesRbacRule = {
   id: "kubernetes-rbac",
   description: "Flags Kubernetes RBAC that binds cluster-admin, grants roles to everyone, or allows every verb or resource.",
@@ -32143,7 +32229,7 @@ var kubernetesRbacRule = {
     }
     const testGlobs = config3.rules.missingTests.testGlobs;
     return files.flatMap((file) => {
-      if (file.patch === void 0 || !yamlFile5.test(file.path) || documentation78.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
+      if (file.patch === void 0 || !yamlFile5.test(file.path) || documentation79.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
         return [];
       }
       const found = findGrants(file.patch);
@@ -32182,7 +32268,7 @@ function findGrants(patch) {
     if (startsHunk) {
       key2 = void 0;
     }
-    if (commentLine102.test(content) || content.trim() === "") {
+    if (commentLine103.test(content) || content.trim() === "") {
       continue;
     }
     const indent = content.length - content.trimStart().length;
@@ -32237,8 +32323,8 @@ var dockerChmod = /--chmod=([0-7]{1,4}|[ugoa+=,\-rwxXst]{1,50})(?=\s|$)/g;
 var chmodCall = /\b(?:chmod|Chmod|chmodSync|lchmod|fchmod)\s*\(\s*[^,()]{1,300},\s*(0o?[0-7]{3,4})\b/g;
 var shellUmask = /(?:^|[\s;&|(])umask\s+(0{0,4}[0-7]{1,4})(?=\s|$|[;&|)])/g;
 var umaskCall = /\b(?:umask|Umask)\s*\(\s*(0o?[0-7]{0,4}|0)\s*\)/g;
-var commentLine103 = /^\s*(?:#|\/\/|\*|REM\b|::)/i;
-var documentation79 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
+var commentLine104 = /^\s*(?:#|\/\/|\*|REM\b|::)/i;
+var documentation80 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var filePermissionsRule = {
   id: "file-permissions",
   description: "Flags commands and code that make files writable by every user, set the setuid bit, or open the umask.",
@@ -32248,11 +32334,11 @@ var filePermissionsRule = {
     }
     const testGlobs = config3.rules.missingTests.testGlobs;
     return files.flatMap((file) => {
-      if (file.patch === void 0 || documentation79.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
+      if (file.patch === void 0 || documentation80.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
         return [];
       }
       const found = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine103.test(content) ? kindsIn(content).map((kind) => ({ line, kind })) : []
+        ({ line, content, added }) => added && !commentLine104.test(content) ? kindsIn(content).map((kind) => ({ line, kind })) : []
       );
       if (found.length === 0) {
         return [];
@@ -32348,10 +32434,10 @@ var weakHash = /\bhashlib\.(?:md5|sha1)\s*\(|\bhashlib\.new\(\s*["'](?:md5|sha1)
 var brokenCipher = /\bcreateCipher(?:iv)?\(\s*["'](?:des|des-ede3?|des3|rc4|rc2|bf|blowfish)(?:-[\w-]{1,20})?["']|\bCipher\.getInstance\(\s*"(?:DES|DESede|TripleDES|RC4|ARCFOUR|RC2|Blowfish)\b|\b(?:DES|DES3|ARC4|ARC2|Blowfish)\.new\(|\b(?:des\.New(?:TripleDES)?Cipher|rc4\.NewCipher)\(|\b(?:DES|TripleDES|RC2)\.Create\(/;
 var ecbMode = /\bMODE_ECB\b|(?<!RSA)\/ECB\/|\bcreateCipher(?:iv)?\(\s*["'][\w-]{1,30}-ecb["']|\bCipher\.getInstance\(\s*"AES"\s*\)|\bCipherMode\.ECB\b|\bmodes\.ECB\(/;
 var weakRandom = /\bMath\.random\(\)|\brandom\.(?:random|randint|randrange|choice|choices|sample|getrandbits)\(|\brand\(\)|\bmt_rand\(/;
-var commentLine104 = /^\s*(?:#|\/\/|\*|--)/;
+var commentLine105 = /^\s*(?:#|\/\/|\*|--)/;
 var minified = /\.min\.(?:js|mjs|cjs)$/i;
 var maxLineLength72 = 500;
-var documentation80 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
+var documentation81 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var weakCryptoRule = {
   id: "weak-crypto",
   description: "Flags secrets hashed with MD5 or SHA-1, broken ciphers, ECB mode, and secrets made with non-cryptographic random numbers.",
@@ -32361,11 +32447,11 @@ var weakCryptoRule = {
     }
     const testGlobs = config3.rules.missingTests.testGlobs;
     return files.flatMap((file) => {
-      if (file.patch === void 0 || documentation80.test(file.path) || minified.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
+      if (file.patch === void 0 || documentation81.test(file.path) || minified.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
         return [];
       }
       const found = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine104.test(content) && content.length <= maxLineLength72 ? kindsIn2(content).map((kind) => ({ line, kind })) : []
+        ({ line, content, added }) => added && !commentLine105.test(content) && content.length <= maxLineLength72 ? kindsIn2(content).map((kind) => ({ line, kind })) : []
       );
       if (found.length === 0) {
         return [];
@@ -32424,8 +32510,8 @@ var settings30 = [
   // Nokogiri and libxml-ruby.
   /\bconfig\.(?:noent|dtdload)\b|\b(?:ParseOptions|Options)::(?:NOENT|DTDLOAD)\b/
 ];
-var commentLine105 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
-var documentation81 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
+var commentLine106 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var documentation82 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var xmlExternalEntitiesRule = {
   id: "xml-external-entities",
   description: "Flags XML parser settings that turn on DTDs or external entities, which let a document read local files or reach internal hosts.",
@@ -32435,11 +32521,11 @@ var xmlExternalEntitiesRule = {
     }
     const testGlobs = config3.rules.missingTests.testGlobs;
     return files.flatMap((file) => {
-      if (file.patch === void 0 || documentation81.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
+      if (file.patch === void 0 || documentation82.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
         return [];
       }
       const lines = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine105.test(content) && settings30.some((pattern) => pattern.test(content)) ? [line] : []
+        ({ line, content, added }) => added && !commentLine106.test(content) && settings30.some((pattern) => pattern.test(content)) ? [line] : []
       );
       if (lines.length === 0) {
         return [];
@@ -32488,8 +32574,8 @@ var patterns = [
 var digest = /\bcreate(?:Hash|Hmac)\b|\bhmac\b|\.digest\s*\(/i;
 var allFields = /^\s*fields\s*=\s*["']__all__["']/;
 var filterSet = /\bFilterSet\b|(?:^|\/)filters?\.py$/;
-var commentLine106 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
-var documentation82 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
+var commentLine107 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var documentation83 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var massAssignmentRule = {
   id: "mass-assignment",
   description: `Flags code that lets a request set every field of a model, such as Rails' permit!, Django's fields = "__all__", or a model created from the whole request body.`,
@@ -32499,13 +32585,13 @@ var massAssignmentRule = {
     }
     const testGlobs = config3.rules.missingTests.testGlobs;
     return files.flatMap((file) => {
-      if (file.patch === void 0 || documentation82.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
+      if (file.patch === void 0 || documentation83.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
         return [];
       }
       const lines = patchLines(file.patch);
       const filters = filterSet.test(file.path) || lines.some(({ content }) => filterSet.test(content));
       const found = lines.flatMap(({ line, content, added }) => {
-        if (!added || commentLine106.test(content)) {
+        if (!added || commentLine107.test(content)) {
           return [];
         }
         const kinds3 = patterns.filter(([kind, pattern]) => pattern.test(content) && !(kind === "whole-request" && digest.test(content))).map(([kind]) => kind);
@@ -32761,8 +32847,8 @@ var languages7 = [
     )
   }
 ];
-var commentLine107 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
-var documentation83 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
+var commentLine108 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var documentation84 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var minified2 = /\.min\.(?:js|mjs|cjs)$/i;
 var maxLineLength73 = 1e3;
 var redosRule = {
@@ -32775,11 +32861,11 @@ var redosRule = {
     const testGlobs = config3.rules.missingTests.testGlobs;
     return files.flatMap((file) => {
       const language = languages7.find(({ files: files2 }) => files2.test(file.path));
-      if (language === void 0 || file.patch === void 0 || documentation83.test(file.path) || minified2.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
+      if (language === void 0 || file.patch === void 0 || documentation84.test(file.path) || minified2.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
         return [];
       }
       const found = patchLines(file.patch).flatMap(({ line, content, added }) => {
-        if (!added || commentLine107.test(content) || content.length > maxLineLength73) {
+        if (!added || commentLine108.test(content) || content.length > maxLineLength73) {
           return [];
         }
         const group = language.find(content).map(({ pattern, raw }) => ambiguousGroup(raw ? pattern : unescapeString(pattern))).find((match2) => match2 !== void 0);
@@ -32832,8 +32918,8 @@ var patterns2 = [
   // `iex (iwr ...)`, `iex ((New-Object Net.WebClient).DownloadString(...))`
   new RegExp(String.raw`\b(?:iex|Invoke-Expression)\s*\(+\s*(?:New-Object\b[^)]{0,200}\)\.)?${downloader}\b`, "i")
 ];
-var commentLine108 = /^\s*(?:#|\/\/|REM\b|::)/i;
-var documentation84 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
+var commentLine109 = /^\s*(?:#|\/\/|REM\b|::)/i;
+var documentation85 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var firstUrl2 = /\b(https?):\/\/([^\s"'|)/:\\]+)/i;
 var remoteScriptRule = {
   id: "remote-script",
@@ -32844,7 +32930,7 @@ var remoteScriptRule = {
     }
     const testGlobs = config3.rules.missingTests.testGlobs;
     return files.flatMap((file) => {
-      if (file.patch === void 0 || documentation84.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
+      if (file.patch === void 0 || documentation85.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
         return [];
       }
       const found = commands3(file.patch).flatMap(({ line, content }) => {
@@ -32896,7 +32982,7 @@ function commands3(patch) {
     if (startsHunk) {
       flush();
     }
-    if (commentLine108.test(content)) {
+    if (commentLine109.test(content)) {
       continue;
     }
     const continues = /\\\s*$/.test(content);
@@ -33189,9 +33275,9 @@ function secretsIn(file, allowlist2) {
   return file.patch === void 0 ? [] : findAddedSecrets(file.patch, allowlist2);
 }
 var sampleDirectory2 = /(?:^|\/)(?:examples?|samples?|demos?|docs?|test[-_]fixtures|_fixtures?|testcerts)\//i;
-var documentation85 = /\.(?:md|mdx|markdown|rst|adoc|asciidoc)$/i;
+var documentation86 = /\.(?:md|mdx|markdown|rst|adoc|asciidoc)$/i;
 function isSamplePath(path2, testGlobs) {
-  return isTestDataPath(path2) || sampleDirectory2.test(path2) || documentation85.test(path2) || testGlobs.some((glob) => minimatch(path2, glob));
+  return isTestDataPath(path2) || sampleDirectory2.test(path2) || documentation86.test(path2) || testGlobs.some((glob) => minimatch(path2, glob));
 }
 function describe3(lines, kinds3) {
   const { text, plural } = describeLines(lines);
@@ -33220,7 +33306,7 @@ var sensitiveWords = [
   "dockerfile"
 ];
 var unrelatedWord = /^(?:co)?author(?!i[sz])|tokeni[sz]|parole|secretar/;
-var documentation86 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
+var documentation87 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var sensitiveFilesRule = {
   id: "sensitive-files",
   description: "Flags changes to files that often require careful human review.",
@@ -33230,7 +33316,7 @@ var sensitiveFilesRule = {
       return [];
     }
     const testGlobs = config3.rules.missingTests.testGlobs;
-    const describesOnly = (path2) => documentation86.test(path2) || isTestDataPath(path2) || testGlobs.some((glob) => minimatch(path2, glob));
+    const describesOnly = (path2) => documentation87.test(path2) || isTestDataPath(path2) || testGlobs.some((glob) => minimatch(path2, glob));
     return files.flatMap((file) => {
       if (ruleConfig.patterns.some((pattern) => minimatch(file.path, pattern, { matchBase: true }))) {
         return [finding(file.path, "high", "This file touches an area that commonly affects security, deployment, data integrity, or access control.")];
@@ -33650,8 +33736,8 @@ var languageStrings = [
   [/\.php$/i, /"[^"]*\$[a-zA-Z_]|"\s*\.\s*\$|\$\w+\s*\.\s*"/],
   [/\.cs$/i, /\$@?"[^"]*\{/]
 ];
-var commentLine109 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
-var documentation87 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
+var commentLine110 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var documentation88 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var sqlInjectionRule = {
   id: "sql-injection",
   description: "Flags SQL built by inserting values into the query text instead of passing them as parameters.",
@@ -33661,7 +33747,7 @@ var sqlInjectionRule = {
     }
     const testGlobs = config3.rules.missingTests.testGlobs;
     return files.flatMap((file) => {
-      if (file.patch === void 0 || documentation87.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
+      if (file.patch === void 0 || documentation88.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
         return [];
       }
       const patterns3 = [...builtString, ...languageStrings.filter(([files2]) => files2.test(file.path)).map(([, pattern]) => ({ pattern }))];
@@ -33692,7 +33778,7 @@ function findBuiltSql(patch, patterns3) {
     if (startsHunk) {
       pendingCall = void 0;
     }
-    if (commentLine109.test(content)) {
+    if (commentLine110.test(content)) {
       continue;
     }
     const call = sqlCall.exec(content) ?? sqlVariable.exec(content);
@@ -33908,6 +33994,7 @@ var defaultRules = [
   nginxConfigRiskRule,
   openProxyRule,
   webviewJsBridgeRule,
+  remoteShellNoAuthRule,
   sqlInjectionRule,
   insecureWebConfigRule,
   weakCryptoRule,
@@ -34521,6 +34608,7 @@ var ruleAreas = {
   "nginx-config-risk": "infrastructure",
   "open-proxy": "infrastructure",
   "webview-js-bridge": "code",
+  "remote-shell-no-auth": "infrastructure",
   "disabled-security-check": "code",
   "hidden-unicode": "code",
   "blanket-suppression": "code",
@@ -34704,6 +34792,7 @@ var ruleQuestions = {
   "nginx-config-risk": "Do the nginx locations, aliases, and proxies only serve what they are meant to?",
   "open-proxy": "Which clients may use this proxy, and is everyone else denied?",
   "webview-js-bridge": "Which pages can reach the WebView's JavaScript bridge, and are they all trusted and served over HTTPS?",
+  "remote-shell-no-auth": "Who can reach this shell, editor, or desktop, and what login stands in front of it?",
   "disabled-security-check": "Is turning off each security check intended, and limited to where it is needed?",
   "hidden-unicode": "Do the lines with hidden characters do what they appear to do?",
   "blanket-suppression": "Can the blanket suppressions name the rules they skip?",
@@ -34856,6 +34945,7 @@ var ruleSections = {
   "nginx-config-risk": "Risky nginx Configuration",
   "open-proxy": "Open Forward Proxies",
   "webview-js-bridge": "WebView JavaScript Bridges",
+  "remote-shell-no-auth": "Remote Shells Without a Login",
   "sql-injection": "SQL Injection",
   "insecure-web-config": "Insecure Web Configuration",
   "weak-crypto": "Weak Cryptography",
