@@ -15482,6 +15482,7 @@ var ruleIds = [
   "workflow-all-secrets",
   "nginx-config-risk",
   "open-proxy",
+  "webview-js-bridge",
   "sql-injection",
   "insecure-web-config",
   "weak-crypto",
@@ -15952,6 +15953,9 @@ var prismConfigSchema = object({
       enabled: boolean2().default(true)
     }).prefault({}),
     openProxy: object({
+      enabled: boolean2().default(true)
+    }).prefault({}),
+    webviewJsBridge: object({
       enabled: boolean2().default(true)
     }).prefault({}),
     plaintextCredentials: object({
@@ -29617,6 +29621,77 @@ var openProxyRule = {
   }
 };
 
+// src/rules/webview-js-bridge.ts
+var androidCode3 = /\.(?:java|kt)$/i;
+var ciOrTestSetup28 = /(?:^|[\/_.-])(?:tests?|androidTest|testDebug|fixtures?|examples?|samples?|demos?|sample-app)(?:[\/_.-]|$)/i;
+var commentLine96 = /^\s*(?:\/\/|\*|\/\*)/;
+var bridge = /\.addJavascriptInterface\s*\(/;
+var loadUrl = /\.loadUrl\s*\(\s*([^\n]*)/;
+var cleartextUrl = /^["']http:\/\/(?!localhost\b|127\.0\.0\.1\b|10\.0\.2\.2\b)/;
+var intentValue = /\bget(?:String|CharSequence)Extra\s*\(|\bgetIntent\s*\(\s*\)\s*\.\s*getData\b|\bintent\s*\.\s*(?:data|getData|extras|getExtras|getStringExtra)\b|\bgetQueryParameter\s*\(|\bdataString\b|\bgetDataString\s*\(/;
+var hostCheck = /\.(?:getHost|host)\b|\ballowed(?:Hosts|Origins|Domains|Urls)\b|\bisTrusted\w*\s*\(|\bwhitelist\w*|\ballowlist\w*|startsWith\s*\(\s*["']https:\/\//i;
+function risks2(lines) {
+  const text = lines.map(({ content }) => content).join("\n");
+  if (!bridge.test(text)) {
+    return [];
+  }
+  const bridgeAdded = lines.some(({ content, added }) => added && bridge.test(content) && !commentLine96.test(content));
+  const found = [];
+  for (const { line, content, added } of lines) {
+    const argument = loadUrl.exec(content)?.[1]?.trim();
+    if (argument === void 0 || commentLine96.test(content) || !added && !bridgeAdded) {
+      continue;
+    }
+    if (cleartextUrl.test(argument)) {
+      found.push({ line, kind: "cleartext" });
+      continue;
+    }
+    const name = /^([A-Za-z_]\w*)\s*[,)]/.exec(argument)?.[1];
+    const variable = name === void 0 ? void 0 : new RegExp(`\\b(?:val|var|String|final\\s+String)\\s+${name}\\s*(?::\\s*String\\??\\s*)?=\\s*([^;\\n]+)`).exec(text)?.[1];
+    const direct = name === void 0 && intentValue.test(argument);
+    if ((direct || variable !== void 0 && intentValue.test(variable)) && !hostCheck.test(text)) {
+      found.push({ line, kind: "intent" });
+    }
+  }
+  return found;
+}
+var webviewJsBridgeRule = {
+  id: "webview-js-bridge",
+  description: "Flags Android WebViews that expose Java objects with `addJavascriptInterface` and load pages over plain HTTP or from a URL another app or link supplies, so any script on those pages can call the app's code.",
+  run({ files, config: config3 }) {
+    if (!config3.rules.webviewJsBridge.enabled) {
+      return [];
+    }
+    const testGlobs = config3.rules.missingTests.testGlobs;
+    return files.flatMap((file) => {
+      if (!androidCode3.test(file.path) || file.patch === void 0 || ciOrTestSetup28.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
+        return [];
+      }
+      const found = risks2(patchLines(file.patch));
+      if (found.length === 0) {
+        return [];
+      }
+      const lineNumbers = [...new Set(found.map(({ line }) => line))].sort((left, right) => left - right);
+      const { text, plural } = describeLines(lineNumbers);
+      const cleartext = found.some(({ kind }) => kind === "cleartext");
+      const intent = found.some(({ kind }) => kind === "intent");
+      const sources2 = [...cleartext ? ["pages over plain HTTP, which anyone on the network can change"] : [], ...intent ? ["a URL that another app or a link supplies, with no check of its host"] : []];
+      return [
+        {
+          ruleId: "webview-js-bridge",
+          title: "WebView JavaScript bridge open to untrusted pages",
+          severity: cleartext ? "high" : "warning",
+          file: file.path,
+          line: lineNumbers[0],
+          lines: lineNumbers,
+          message: `${text} ${plural ? "load" : "loads"} ${sources2.join(" and ")} into a WebView that exposes Java objects with \`addJavascriptInterface\`. Every script on those pages, and in their frames, can call the exposed methods with the app's permissions and data, and on Android 4.1 and older can run any code through reflection.`,
+          recommendation: "Load only HTTPS pages from hosts the app trusts, and check the host of any URL from an intent or link before loading it. Prefer `WebViewCompat.addWebMessageListener` with `allowedOriginRules`, which only listed origins can reach, over `addJavascriptInterface`, and keep the exposed methods to what those pages need."
+        }
+      ];
+    });
+  }
+};
+
 // src/rules/dependency-risk.ts
 var ecosystemHints = [
   [/package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock/, "Node.js"],
@@ -29684,7 +29759,7 @@ var migrationName = /(?:^|\/)versions\/[^/]+$|(?:^|\/)[Vv]?\d[^/]*$/;
 var rollbackFile = /(?:^|[._/-])down\.sql$|(?:^|\/)U\d[^/]*__[^/]*\.sql$/i;
 var rollbackStart = /^\s*(?:def\s+(?:self\.)?down(?:grade)?\b|(?:(?:public|protected|private|internal|override|static|async|export|function|void)\s+)*[Dd]own\s*\(|(?:module\.)?exports\.down\s*=|down\s*:\s*(?:async\s*)?(?:function\b|\()|func\s+(?:[Dd]own\w*|\w*Down\w*)\s*\()|^\s*--\s*(?:\+(?:goose|migrate)\s+down|migrate:down)\b/i;
 var forwardStart = /^\s*(?:def\s+(?:self\.)?(?:up(?:grade)?|change)\b|(?:(?:public|protected|private|internal|override|static|async|export|function|void)\s+)*[Uu]p\s*\(|(?:module\.)?exports\.up\s*=|up\s*:\s*(?:async\s*)?(?:function\b|\()|func\s+(?:[Uu]p\w*|\w*Up\w*)\s*\()|^\s*--\s*(?:\+(?:goose|migrate)\s+up|migrate:up)\b/i;
-var commentLine96 = /^\s*(?:--|#|\/\/|\/\*|\*)/;
+var commentLine97 = /^\s*(?:--|#|\/\/|\/\*|\*)/;
 var operationDefinition = /^\s*(?:class|def|module|raise|throw)\s/;
 var definition3 = /^(\s*)(?:(?:public|protected|private|internal|override|static|async|export|void)\s+)*(?:def\s+(?:self\.)?|function\s+|func\s+(?:\([^)]*\)\s*)?)(\w+)/;
 var destructiveMigrationRule = {
@@ -29742,7 +29817,7 @@ function findChanges(path2, patch) {
     if (sql) {
       ({ code: code4, inBlockComment } = stripSqlComments(content, inBlockComment));
     }
-    if (!added || rollbackIndent !== void 0 || commentLine96.test(code4) || operationDefinition.test(code4)) {
+    if (!added || rollbackIndent !== void 0 || commentLine97.test(code4) || operationDefinition.test(code4)) {
       continue;
     }
     for (const { kind, pattern } of kinds) {
@@ -29839,7 +29914,7 @@ var csrf = {
   ]
 };
 var checks = [tls, token, csrf];
-var commentLine97 = /^\s*(?:#|\/\/|\/\*|\*)/;
+var commentLine98 = /^\s*(?:#|\/\/|\/\*|\*)/;
 var importLine2 = /^\s*(?:from\s+[\w.]+\s+import|import)\b/;
 var definitionLine3 = /^\s*(?:func\s|(?:(?:public|protected|private|internal|abstract|final|static|sealed|open|data)\s+)*(?:class|interface|enum|record|object)\s+\w)/;
 var documentation76 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
@@ -29856,7 +29931,7 @@ var disabledSecurityCheckRule = {
         return [];
       }
       const found = addedLines(file.patch).flatMap(
-        ({ line, content }) => commentLine97.test(content) || importLine2.test(content) || definitionLine3.test(content) ? [] : checksIn(content).map((check) => ({ line, check }))
+        ({ line, content }) => commentLine98.test(content) || importLine2.test(content) || definitionLine3.test(content) ? [] : checksIn(content).map((check) => ({ line, check }))
       );
       if (found.length === 0) {
         return [];
@@ -31714,7 +31789,7 @@ var kinds2 = [
 var capabilityKind = kinds2[1];
 var capabilityItem = /^\s*-\s*["']?(?:CAP_)?(?:ALL|SYS_ADMIN)["']?\s*(?:#.*)?$/;
 var mappingKey = /^\s*([\w-]+)\s*:\s*(?:#.*)?$/;
-var commentLine98 = /^\s*#/;
+var commentLine99 = /^\s*#/;
 var documentation77 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var privilegedContainerRule = {
   id: "privileged-container",
@@ -31758,7 +31833,7 @@ function findSettings2(patch) {
     if (startsHunk) {
       listKey2 = "";
     }
-    if (commentLine98.test(content)) {
+    if (commentLine99.test(content)) {
       continue;
     }
     const key2 = mappingKey.exec(content)?.[1];
@@ -31792,7 +31867,7 @@ var labels20 = {
 };
 var dockerfile = /(?:^|\/)(?:(?:Dockerfile|Containerfile)(?:\.[\w.-]{1,100})?|[\w.-]{1,100}\.(?:dockerfile|containerfile))$/i;
 var instruction = /^\s*([A-Za-z]{2,11})\s+(.*)$/;
-var commentLine99 = /^\s*#/;
+var commentLine100 = /^\s*#/;
 var secretWords3 = /* @__PURE__ */ new Set(["password", "passwd", "secret", "token", "apikey", "credential", "credentials"]);
 var secretPairs3 = [
   ["api", "key"],
@@ -31868,7 +31943,7 @@ function readInstructions(patch) {
     if (startsHunk) {
       current = void 0;
     }
-    if (commentLine99.test(content)) {
+    if (commentLine100.test(content)) {
       continue;
     }
     const continues = /\\\s*$/.test(content);
@@ -31958,7 +32033,7 @@ var settings29 = [
   }
 ];
 var allowsEverything = settings29[0];
-var commentLine100 = /^\s*(?:#|\/\/)/;
+var commentLine101 = /^\s*(?:#|\/\/)/;
 var effect2 = /\b[Ee]ffect["']?\s*[=:]\s*["']?(Allow|Deny)\b/;
 var statementReach = 15;
 var insecureInfrastructureRule = {
@@ -31999,7 +32074,7 @@ var insecureInfrastructureRule = {
 function findSettings3(lines, terraform2) {
   const found = [];
   for (const [index, { line, content, added }] of lines.entries()) {
-    if (!added || commentLine100.test(content)) {
+    if (!added || commentLine101.test(content)) {
       continue;
     }
     for (const setting of settings29) {
@@ -32058,7 +32133,7 @@ var wildcard = /^["']?\*["']?$/;
 var clusterAdmin = /^\s*name\s*:\s*["']?cluster-admin["']?\s*(?:#.*)?$/;
 var everyone = /^\s*(?:-\s+)?name\s*:\s*["']?system:(?:anonymous|unauthenticated|authenticated)["']?\s*(?:#.*)?$/;
 var escalationVerbs = /* @__PURE__ */ new Set(["escalate", "bind", "impersonate"]);
-var commentLine101 = /^\s*#/;
+var commentLine102 = /^\s*#/;
 var kubernetesRbacRule = {
   id: "kubernetes-rbac",
   description: "Flags Kubernetes RBAC that binds cluster-admin, grants roles to everyone, or allows every verb or resource.",
@@ -32107,7 +32182,7 @@ function findGrants(patch) {
     if (startsHunk) {
       key2 = void 0;
     }
-    if (commentLine101.test(content) || content.trim() === "") {
+    if (commentLine102.test(content) || content.trim() === "") {
       continue;
     }
     const indent = content.length - content.trimStart().length;
@@ -32162,7 +32237,7 @@ var dockerChmod = /--chmod=([0-7]{1,4}|[ugoa+=,\-rwxXst]{1,50})(?=\s|$)/g;
 var chmodCall = /\b(?:chmod|Chmod|chmodSync|lchmod|fchmod)\s*\(\s*[^,()]{1,300},\s*(0o?[0-7]{3,4})\b/g;
 var shellUmask = /(?:^|[\s;&|(])umask\s+(0{0,4}[0-7]{1,4})(?=\s|$|[;&|)])/g;
 var umaskCall = /\b(?:umask|Umask)\s*\(\s*(0o?[0-7]{0,4}|0)\s*\)/g;
-var commentLine102 = /^\s*(?:#|\/\/|\*|REM\b|::)/i;
+var commentLine103 = /^\s*(?:#|\/\/|\*|REM\b|::)/i;
 var documentation79 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var filePermissionsRule = {
   id: "file-permissions",
@@ -32177,7 +32252,7 @@ var filePermissionsRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine102.test(content) ? kindsIn(content).map((kind) => ({ line, kind })) : []
+        ({ line, content, added }) => added && !commentLine103.test(content) ? kindsIn(content).map((kind) => ({ line, kind })) : []
       );
       if (found.length === 0) {
         return [];
@@ -32273,7 +32348,7 @@ var weakHash = /\bhashlib\.(?:md5|sha1)\s*\(|\bhashlib\.new\(\s*["'](?:md5|sha1)
 var brokenCipher = /\bcreateCipher(?:iv)?\(\s*["'](?:des|des-ede3?|des3|rc4|rc2|bf|blowfish)(?:-[\w-]{1,20})?["']|\bCipher\.getInstance\(\s*"(?:DES|DESede|TripleDES|RC4|ARCFOUR|RC2|Blowfish)\b|\b(?:DES|DES3|ARC4|ARC2|Blowfish)\.new\(|\b(?:des\.New(?:TripleDES)?Cipher|rc4\.NewCipher)\(|\b(?:DES|TripleDES|RC2)\.Create\(/;
 var ecbMode = /\bMODE_ECB\b|(?<!RSA)\/ECB\/|\bcreateCipher(?:iv)?\(\s*["'][\w-]{1,30}-ecb["']|\bCipher\.getInstance\(\s*"AES"\s*\)|\bCipherMode\.ECB\b|\bmodes\.ECB\(/;
 var weakRandom = /\bMath\.random\(\)|\brandom\.(?:random|randint|randrange|choice|choices|sample|getrandbits)\(|\brand\(\)|\bmt_rand\(/;
-var commentLine103 = /^\s*(?:#|\/\/|\*|--)/;
+var commentLine104 = /^\s*(?:#|\/\/|\*|--)/;
 var minified = /\.min\.(?:js|mjs|cjs)$/i;
 var maxLineLength72 = 500;
 var documentation80 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
@@ -32290,7 +32365,7 @@ var weakCryptoRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine103.test(content) && content.length <= maxLineLength72 ? kindsIn2(content).map((kind) => ({ line, kind })) : []
+        ({ line, content, added }) => added && !commentLine104.test(content) && content.length <= maxLineLength72 ? kindsIn2(content).map((kind) => ({ line, kind })) : []
       );
       if (found.length === 0) {
         return [];
@@ -32349,7 +32424,7 @@ var settings30 = [
   // Nokogiri and libxml-ruby.
   /\bconfig\.(?:noent|dtdload)\b|\b(?:ParseOptions|Options)::(?:NOENT|DTDLOAD)\b/
 ];
-var commentLine104 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine105 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation81 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var xmlExternalEntitiesRule = {
   id: "xml-external-entities",
@@ -32364,7 +32439,7 @@ var xmlExternalEntitiesRule = {
         return [];
       }
       const lines = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine104.test(content) && settings30.some((pattern) => pattern.test(content)) ? [line] : []
+        ({ line, content, added }) => added && !commentLine105.test(content) && settings30.some((pattern) => pattern.test(content)) ? [line] : []
       );
       if (lines.length === 0) {
         return [];
@@ -32413,7 +32488,7 @@ var patterns = [
 var digest = /\bcreate(?:Hash|Hmac)\b|\bhmac\b|\.digest\s*\(/i;
 var allFields = /^\s*fields\s*=\s*["']__all__["']/;
 var filterSet = /\bFilterSet\b|(?:^|\/)filters?\.py$/;
-var commentLine105 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine106 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation82 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var massAssignmentRule = {
   id: "mass-assignment",
@@ -32430,7 +32505,7 @@ var massAssignmentRule = {
       const lines = patchLines(file.patch);
       const filters = filterSet.test(file.path) || lines.some(({ content }) => filterSet.test(content));
       const found = lines.flatMap(({ line, content, added }) => {
-        if (!added || commentLine105.test(content)) {
+        if (!added || commentLine106.test(content)) {
           return [];
         }
         const kinds3 = patterns.filter(([kind, pattern]) => pattern.test(content) && !(kind === "whole-request" && digest.test(content))).map(([kind]) => kind);
@@ -32686,7 +32761,7 @@ var languages7 = [
     )
   }
 ];
-var commentLine106 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine107 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation83 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var minified2 = /\.min\.(?:js|mjs|cjs)$/i;
 var maxLineLength73 = 1e3;
@@ -32704,7 +32779,7 @@ var redosRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(({ line, content, added }) => {
-        if (!added || commentLine106.test(content) || content.length > maxLineLength73) {
+        if (!added || commentLine107.test(content) || content.length > maxLineLength73) {
           return [];
         }
         const group = language.find(content).map(({ pattern, raw }) => ambiguousGroup(raw ? pattern : unescapeString(pattern))).find((match2) => match2 !== void 0);
@@ -32757,7 +32832,7 @@ var patterns2 = [
   // `iex (iwr ...)`, `iex ((New-Object Net.WebClient).DownloadString(...))`
   new RegExp(String.raw`\b(?:iex|Invoke-Expression)\s*\(+\s*(?:New-Object\b[^)]{0,200}\)\.)?${downloader}\b`, "i")
 ];
-var commentLine107 = /^\s*(?:#|\/\/|REM\b|::)/i;
+var commentLine108 = /^\s*(?:#|\/\/|REM\b|::)/i;
 var documentation84 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var firstUrl2 = /\b(https?):\/\/([^\s"'|)/:\\]+)/i;
 var remoteScriptRule = {
@@ -32821,7 +32896,7 @@ function commands3(patch) {
     if (startsHunk) {
       flush();
     }
-    if (commentLine107.test(content)) {
+    if (commentLine108.test(content)) {
       continue;
     }
     const continues = /\\\s*$/.test(content);
@@ -33575,7 +33650,7 @@ var languageStrings = [
   [/\.php$/i, /"[^"]*\$[a-zA-Z_]|"\s*\.\s*\$|\$\w+\s*\.\s*"/],
   [/\.cs$/i, /\$@?"[^"]*\{/]
 ];
-var commentLine108 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine109 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation87 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var sqlInjectionRule = {
   id: "sql-injection",
@@ -33617,7 +33692,7 @@ function findBuiltSql(patch, patterns3) {
     if (startsHunk) {
       pendingCall = void 0;
     }
-    if (commentLine108.test(content)) {
+    if (commentLine109.test(content)) {
       continue;
     }
     const call = sqlCall.exec(content) ?? sqlVariable.exec(content);
@@ -33832,6 +33907,7 @@ var defaultRules = [
   workflowAllSecretsRule,
   nginxConfigRiskRule,
   openProxyRule,
+  webviewJsBridgeRule,
   sqlInjectionRule,
   insecureWebConfigRule,
   weakCryptoRule,
@@ -34444,6 +34520,7 @@ var ruleAreas = {
   "workflow-all-secrets": "supply-chain",
   "nginx-config-risk": "infrastructure",
   "open-proxy": "infrastructure",
+  "webview-js-bridge": "code",
   "disabled-security-check": "code",
   "hidden-unicode": "code",
   "blanket-suppression": "code",
@@ -34626,6 +34703,7 @@ var ruleQuestions = {
   "workflow-all-secrets": "Does each step receive only the secrets it needs, by name?",
   "nginx-config-risk": "Do the nginx locations, aliases, and proxies only serve what they are meant to?",
   "open-proxy": "Which clients may use this proxy, and is everyone else denied?",
+  "webview-js-bridge": "Which pages can reach the WebView's JavaScript bridge, and are they all trusted and served over HTTPS?",
   "disabled-security-check": "Is turning off each security check intended, and limited to where it is needed?",
   "hidden-unicode": "Do the lines with hidden characters do what they appear to do?",
   "blanket-suppression": "Can the blanket suppressions name the rules they skip?",
@@ -34777,6 +34855,7 @@ var ruleSections = {
   "workflow-all-secrets": "Workflows Exposing Every Secret",
   "nginx-config-risk": "Risky nginx Configuration",
   "open-proxy": "Open Forward Proxies",
+  "webview-js-bridge": "WebView JavaScript Bridges",
   "sql-injection": "SQL Injection",
   "insecure-web-config": "Insecure Web Configuration",
   "weak-crypto": "Weak Cryptography",
