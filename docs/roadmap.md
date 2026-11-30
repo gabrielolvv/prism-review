@@ -192,6 +192,7 @@ This roadmap is intentionally staged so the project grows like a real developer 
 - Long-lived AWS, Google Cloud, and Azure keys created in infrastructure code (0.167.0).
 - Kubernetes, Istio, and Cilium policies that allow all traffic (0.168.0).
 - Cognito identity pools with guest access (0.169.0).
+- Google Cloud VMs and GKE nodes on the default service account with full scopes (0.170.0).
 
 ## Later
 
