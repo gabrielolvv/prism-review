@@ -143,6 +143,7 @@ export const ruleQuestions: Readonly<Record<string, string>> = {
   "long-lived-cloud-key": "Could this workload use a role or federated identity instead of a key that does not expire?",
   "allow-all-network-policy": "Which sources does each workload need, and could the policy name only those?",
   "cognito-guest-access": "Does the app need guest access, and what exactly can the unauthenticated role do?",
+  "gcp-default-service-account": "Does this VM have its own service account with only the roles it needs?",
   "disabled-security-check": "Is turning off each security check intended, and limited to where it is needed?",
   "hidden-unicode": "Do the lines with hidden characters do what they appear to do?",
   "blanket-suppression": "Can the blanket suppressions name the rules they skip?",

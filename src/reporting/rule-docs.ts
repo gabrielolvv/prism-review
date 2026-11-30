@@ -122,6 +122,7 @@ export const ruleSections: Readonly<Record<string, string>> = {
   "long-lived-cloud-key": "Long-Lived Cloud Keys",
   "allow-all-network-policy": "Allow-All Network Policies",
   "cognito-guest-access": "Cognito Guest Access",
+  "gcp-default-service-account": "Default Google Cloud Service Accounts",
   "sql-injection": "SQL Injection",
   "insecure-web-config": "Insecure Web Configuration",
   "weak-crypto": "Weak Cryptography",
