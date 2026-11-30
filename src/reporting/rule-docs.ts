@@ -117,6 +117,7 @@ export const ruleSections: Readonly<Record<string, string>> = {
   "workflow-all-secrets": "Workflows Exposing Every Secret",
   "nginx-config-risk": "Risky nginx Configuration",
   "open-proxy": "Open Forward Proxies",
+  "webview-js-bridge": "WebView JavaScript Bridges",
   "sql-injection": "SQL Injection",
   "insecure-web-config": "Insecure Web Configuration",
   "weak-crypto": "Weak Cryptography",

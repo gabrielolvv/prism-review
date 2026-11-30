@@ -106,6 +106,7 @@ import { spoofableBotCheckRule } from "./spoofable-bot-check.js";
 import { workflowAllSecretsRule } from "./workflow-all-secrets.js";
 import { nginxConfigRiskRule } from "./nginx-config-risk.js";
 import { openProxyRule } from "./open-proxy.js";
+import { webviewJsBridgeRule } from "./webview-js-bridge.js";
 import { dependencyRiskRule } from "./dependency-risk.js";
 import { destructiveMigrationRule } from "./destructive-migration.js";
 import { disabledSecurityCheckRule } from "./disabled-security-check.js";
@@ -255,6 +256,7 @@ export const defaultRules: Rule[] = [
   workflowAllSecretsRule,
   nginxConfigRiskRule,
   openProxyRule,
+  webviewJsBridgeRule,
   sqlInjectionRule,
   insecureWebConfigRule,
   weakCryptoRule,

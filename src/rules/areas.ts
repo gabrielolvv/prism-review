@@ -143,6 +143,7 @@ export const ruleAreas: Readonly<Record<string, Area>> = {
   "workflow-all-secrets": "supply-chain",
   "nginx-config-risk": "infrastructure",
   "open-proxy": "infrastructure",
+  "webview-js-bridge": "code",
   "disabled-security-check": "code",
   "hidden-unicode": "code",
   "blanket-suppression": "code",

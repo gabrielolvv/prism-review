@@ -1074,6 +1074,12 @@ import {
   testOpenProxySkipsTestsAndCanBeDisabled
 } from "./unit/open-proxy.test.js";
 import {
+  testWebviewJsBridgeReadsEachSource,
+  testWebviewJsBridgeReportsOneFindingPerFile,
+  testWebviewJsBridgeSkipsTestsAndCanBeDisabled,
+  testWebviewJsBridgeSkipsTrustedPages
+} from "./unit/webview-js-bridge.test.js";
+import {
   testConfigChangeReportsExtendedFiles,
   testParseExtendsReadsBothForms,
   testResolveConfigLimitsTheDepth,
@@ -1838,6 +1844,10 @@ const tests: Array<[string, Test]> = [
   ["open-proxy reads each server", testOpenProxyReadsEachServer],
   ["open-proxy skips restricted proxies", testOpenProxySkipsRestrictedProxies],
   ["open-proxy skips tests and can be disabled", testOpenProxySkipsTestsAndCanBeDisabled],
+  ["webview-js-bridge reports one finding per file", testWebviewJsBridgeReportsOneFindingPerFile],
+  ["webview-js-bridge reads each source", testWebviewJsBridgeReadsEachSource],
+  ["webview-js-bridge skips trusted pages", testWebviewJsBridgeSkipsTrustedPages],
+  ["webview-js-bridge skips tests and can be disabled", testWebviewJsBridgeSkipsTestsAndCanBeDisabled],
   ["text output lists findings by severity", testRenderTextListsFindingsBySeverity],
   ["text output shows info findings when asked", testRenderTextShowsInfoFindingsWhenAsked],
   ["text output is colored only when asked", testRenderTextColorsOnlyWhenAsked],
