@@ -2,6 +2,12 @@
 
 All notable changes to Prism Review are documented in this file.
 
+## 0.161.0 - 2026-11-30
+
+### Added
+
+- `spoofable-bot-check` rule: reports `pull_request_target` and `workflow_run` workflows that trust a bot by `github.actor` or `github.triggering_actor`, such as `github.actor == 'dependabot[bot]'`. The actor is whoever caused the latest event, so someone can open a pull request from a fork, get a bot to push to it, and pass the check in a workflow that has the repository's secrets and a write token. Findings are high when the workflow approves, merges, or checks out the pull request. Checks of the pull request's author or origin, workflows that use `dependabot/fetch-metadata` with its verification on, checks that only skip a bot, other triggers, and example workflows are not reported. On 3,207 workflows from GitHub's code search, it reports 464 in 451 repositories, 309 of them high.
+
 ## 0.160.0 - 2026-11-30
 
 ### Added

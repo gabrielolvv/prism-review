@@ -183,6 +183,7 @@ This roadmap is intentionally staged so the project grows like a real developer 
 - Production web builds that publish source maps (0.158.0).
 - OpenAI, Anthropic, and Groq clients in the browser with a key from a public build variable (0.159.0).
 - Ingress controllers that allow snippet annotations (0.160.0).
+- Privileged workflows that trust a bot by `github.actor` (0.161.0).
 
 ## Later
 
