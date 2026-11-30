@@ -2,6 +2,12 @@
 
 All notable changes to Prism Review are documented in this file.
 
+## 0.166.0 - 2026-11-30
+
+### Added
+
+- `remote-shell-no-auth` rule: reports, as high, tools started over the network without a login that give a shell, a desktop, or the cluster: `kubectl proxy --address=0.0.0.0`, code-server with `--auth none`, ttyd and writable GoTTY without `-c` credentials, and x11vnc or TigerVNC without a password. Loopback bindings, logins, read-only GoTTY, printed and logged commands, command catalogs such as GTFOBins, and test and local setups are not reported. On 2,848 files from GitHub's code search, it reports 291 in 265 repositories.
+
 ## 0.165.0 - 2026-11-30
 
 ### Added

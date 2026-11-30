@@ -188,6 +188,7 @@ This roadmap is intentionally staged so the project grows like a real developer 
 - nginx `alias` traversal, request-controlled `proxy_pass`, and `$uri` in redirects and headers (0.163.0).
 - Open forward proxies in Apache, Squid, and nginx (0.164.0).
 - Android WebView JavaScript bridges that load untrusted pages (0.165.0).
+- `kubectl proxy`, code-server, ttyd, GoTTY, and VNC opened without a login (0.166.0).
 
 ## Later
 
