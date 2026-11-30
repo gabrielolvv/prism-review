@@ -145,6 +145,7 @@ export const ruleAreas: Readonly<Record<string, Area>> = {
   "open-proxy": "infrastructure",
   "webview-js-bridge": "code",
   "remote-shell-no-auth": "infrastructure",
+  "long-lived-cloud-key": "secrets",
   "disabled-security-check": "code",
   "hidden-unicode": "code",
   "blanket-suppression": "code",

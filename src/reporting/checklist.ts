@@ -140,6 +140,7 @@ export const ruleQuestions: Readonly<Record<string, string>> = {
   "open-proxy": "Which clients may use this proxy, and is everyone else denied?",
   "webview-js-bridge": "Which pages can reach the WebView's JavaScript bridge, and are they all trusted and served over HTTPS?",
   "remote-shell-no-auth": "Who can reach this shell, editor, or desktop, and what login stands in front of it?",
+  "long-lived-cloud-key": "Could this workload use a role or federated identity instead of a key that does not expire?",
   "disabled-security-check": "Is turning off each security check intended, and limited to where it is needed?",
   "hidden-unicode": "Do the lines with hidden characters do what they appear to do?",
   "blanket-suppression": "Can the blanket suppressions name the rules they skip?",
