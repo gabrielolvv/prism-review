@@ -3770,7 +3770,7 @@ ${pointer}
 var require_resolve_props = __commonJS({
   "node_modules/yaml/dist/compose/resolve-props.js"(exports2) {
     "use strict";
-    function resolveProps(tokens, { flow, indicator, next, offset, onError, parentIndent, startOnNewline }) {
+    function resolveProps(tokens2, { flow, indicator, next, offset, onError, parentIndent, startOnNewline }) {
       let spaceBefore = false;
       let atNewline = startOnNewline;
       let hasSpace = startOnNewline;
@@ -3785,7 +3785,7 @@ var require_resolve_props = __commonJS({
       let comma = null;
       let found = null;
       let start = null;
-      for (const token2 of tokens) {
+      for (const token2 of tokens2) {
         if (reqSpace) {
           if (token2.type !== "space" && token2.type !== "newline" && token2.type !== "comma")
             onError(token2.offset, "MISSING_CHAR", "Tags and anchors must be separated from the next token by white space");
@@ -3876,7 +3876,7 @@ var require_resolve_props = __commonJS({
             hasSpace = false;
         }
       }
-      const last = tokens[tokens.length - 1];
+      const last = tokens2[tokens2.length - 1];
       const end = last ? last.offset + last.source.length : offset;
       if (reqSpace && next && next.type !== "space" && next.type !== "newline" && next.type !== "comma" && (next.type !== "scalar" || next.source !== "")) {
         onError(next.offset, "MISSING_CHAR", "Tags and anchors must be separated from the next token by white space");
@@ -5215,8 +5215,8 @@ ${cb}` : comment;
        * @param forceDoc - If the stream contains no document, still emit a final document including any comments and directives that would be applied to a subsequent document.
        * @param endOffset - Should be set if `forceDoc` is also set, to set the document range end and to indicate errors correctly.
        */
-      *compose(tokens, forceDoc = false, endOffset = -1) {
-        for (const token2 of tokens)
+      *compose(tokens2, forceDoc = false, endOffset = -1) {
+        for (const token2 of tokens2)
           yield* this.next(token2);
         yield* this.end(forceDoc, endOffset);
       }
@@ -15488,6 +15488,7 @@ var ruleIds = [
   "allow-all-network-policy",
   "cognito-guest-access",
   "gcp-default-service-account",
+  "long-lived-service-account-token",
   "sql-injection",
   "insecure-web-config",
   "weak-crypto",
@@ -15978,6 +15979,9 @@ var prismConfigSchema = object({
     gcpDefaultServiceAccount: object({
       enabled: boolean2().default(true)
     }).prefault({}),
+    longLivedServiceAccountToken: object({
+      enabled: boolean2().default(true)
+    }).prefault({}),
     plaintextCredentials: object({
       enabled: boolean2().default(true)
     }).prefault({}),
@@ -16298,13 +16302,13 @@ function parseCodeOwners(text) {
     if (line === "" || rules.length >= maxRules) {
       continue;
     }
-    const [pattern = "", ...tokens] = line.split(/\s+/);
+    const [pattern = "", ...tokens2] = line.split(/\s+/);
     if (pattern.length > maxPatternLength || pattern.startsWith("!") || /[[\]]/.test(pattern)) {
       continue;
     }
     const globs = patternGlobs(pattern);
     if (globs.length > 0) {
-      rules.push({ globs, owners: tokens.filter((token2) => ownerToken.test(token2)) });
+      rules.push({ globs, owners: tokens2.filter((token2) => ownerToken.test(token2)) });
     }
   }
   return {
@@ -25489,16 +25493,16 @@ function generatorLiterals(lines, generator) {
   return found;
 }
 function yamlDocuments(lines) {
-  const documents3 = [[]];
+  const documents4 = [[]];
   for (const line of lines) {
-    if (/^---\s*(?:#.*)?$/.test(line.content) || line.startsHunk && (documents3.at(-1)?.length ?? 0) > 0) {
-      documents3.push([]);
+    if (/^---\s*(?:#.*)?$/.test(line.content) || line.startsHunk && (documents4.at(-1)?.length ?? 0) > 0) {
+      documents4.push([]);
     }
     if (!/^---/.test(line.content)) {
-      documents3.at(-1)?.push(line);
+      documents4.at(-1)?.push(line);
     }
   }
-  return documents3;
+  return documents4;
 }
 function findKubernetesSecretLines(path2, patch) {
   if (!yamlFile2.test(path2)) {
@@ -26713,7 +26717,7 @@ var mcpServerConfigRule = {
       const lineNumbers = found.map(({ line }) => line);
       const { text } = describeLines(lineNumbers);
       const kinds3 = new Set(found.map(({ kind }) => kind));
-      const phrases11 = [
+      const phrases12 = [
         ...kinds3.has("secret") ? [`writes ${named(found, "secret")} in plain text, so the token is committed to the repository, where anyone who can read it, a fork, or its history can use it`] : [],
         ...kinds3.has("unpinned") ? [`starts ${named(found, "unpinned")} without a fixed version, so every start runs whatever was published last, with the tokens, files, and tools the server is given`] : [],
         ...kinds3.has("http") ? [`reaches ${named(found, "http")} over plain HTTP, so anyone on the network can read the requests and change the tool results the model acts on`] : []
@@ -26726,7 +26730,7 @@ var mcpServerConfigRule = {
           file: file.path,
           line: lineNumbers[0],
           lines: lineNumbers,
-          message: `In ${text.charAt(0).toLowerCase()}${text.slice(1)}, the MCP configuration ${listOf(phrases11)}.`,
+          message: `In ${text.charAt(0).toLowerCase()}${text.slice(1)}, the MCP configuration ${listOf(phrases12)}.`,
           recommendation: "Read tokens from the environment or the client's prompts, such as `${env:GITHUB_TOKEN}` or VS Code's `${input:github-token}`, and rotate any token that was committed. Pin server packages and images to a version or digest, such as `@modelcontextprotocol/server-github@2025.4.8` or `image@sha256:...`, and reach remote servers over HTTPS."
         }
       ];
@@ -29458,7 +29462,7 @@ var workflowAllSecretsRule = {
       const lineNumbers = found.map(({ line }) => line);
       const { text } = describeLines(lineNumbers);
       const high3 = found.some((entry3) => entry3.dumped);
-      const phrases11 = [
+      const phrases12 = [
         ...found.some(({ kind }) => kind === "all") ? ["passes every secret at once with `toJSON(secrets)`"] : [],
         ...found.some(({ kind }) => kind === "dynamic") ? ["reads `secrets[...]` with a computed name, which makes GitHub send every secret to the runner"] : []
       ];
@@ -29470,7 +29474,7 @@ var workflowAllSecretsRule = {
           file: file.path,
           line: lineNumbers[0],
           lines: lineNumbers,
-          message: `In ${text.charAt(0).toLowerCase()}${text.slice(1)}, the workflow ${listOf(phrases11)}. Any action or script that runs there can read all of the repository's and organization's secrets, not just the ones the step needs${high3 ? ", and this step writes them to a file or the log, where GitHub's masking of single values can miss them" : ""}.`,
+          message: `In ${text.charAt(0).toLowerCase()}${text.slice(1)}, the workflow ${listOf(phrases12)}. Any action or script that runs there can read all of the repository's and organization's secrets, not just the ones the step needs${high3 ? ", and this step writes them to a file or the log, where GitHub's masking of single values can miss them" : ""}.`,
           recommendation: "Pass each secret the step needs by name, such as `env: NPM_TOKEN: ${{ secrets.NPM_TOKEN }}`, and pick secrets for a matrix or input with a fixed mapping or an environment per target instead of `secrets[...]`."
         }
       ];
@@ -30081,6 +30085,113 @@ var gcpDefaultServiceAccountRule = {
   }
 };
 
+// src/rules/long-lived-service-account-token.ts
+var sourceFile13 = /\.(?:ya?ml|json|tf|tf\.json|tpl|j2|jsonnet|libsonnet|[cm]?[jt]s|py|go|java|cs|sh|bash)$/i;
+var yamlFile5 = /\.(?:ya?ml|tpl|j2)$/i;
+var ciOrTestSetup34 = /(?:^|[\/_.-])(?:e2e|integ\w*|tests?|testdata|fixtures?|examples?|samples?|demos?|kind|minikube|local|dev|__tests__|spec|mocks?)(?:[\/_.-]|$)|(?:^|\/)(?:hack|docs?)\//i;
+var scannerOrLab = /(?:^|\/)(?:checks?|detectors?|scanners?|benchmarks?)\/|ctf(?:[\/_.-]|$)/i;
+var commentLine102 = /^\s*(?:#|\/\/|\*|\/\*)/;
+var tokenSecret = [
+  // `type: "..."`, `type = "..."`, and `"type": "..."` with a quoted value, in code, JSON, and Terraform.
+  /\btype["']?\s*[:=]\s*["'`]kubernetes\.io\/service-account-token["'`]/,
+  /\[\s*["']type["']\s*\]\s*=\s*["']kubernetes\.io\/service-account-token["']/,
+  // `type: ...` as a YAML key, also inside a string or an `echo` that writes a manifest.
+  /^\s*(?:-\s*)?(?:echo\s+)?["'`]?type:\s*kubernetes\.io\/service-account-token\b/,
+  /--type[=\s]+["']?kubernetes\.io\/service-account-token\b/,
+  /\bType\s*:\s*(?:\w+\.)?SecretTypeServiceAccountToken\b/,
+  /\bwithType\s*\(\s*["']kubernetes\.io\/service-account-token["']/
+];
+var lookup = /field[-_]?selector|[!=]==?\s*["']?(?:\w+\.)?(?:kubernetes\.io\/service-account-token|SecretTypeServiceAccountToken)|\b(?:dataCount|data_count|age|keys|status|creationTimestamp|createdAt)["']?\s*:|\bmock\b/i;
+var createToken = /\bkubectl\b[^\n]*\bcreate\s+token\b/;
+var durationFlag = /--duration[=\s]+["']?([0-9hms.]+)/;
+var oneWeek = 7 * 24 * 60 * 60;
+function seconds2(duration2) {
+  const units = { h: 3600, m: 60, s: 1, ms: 1e-3 };
+  let total = 0;
+  for (const [, amount, unit] of duration2.matchAll(/(\d+(?:\.\d+)?)(ms|h|m|s)/g)) {
+    total += Number(amount) * (units[unit ?? "s"] ?? 0);
+  }
+  return total;
+}
+function documents3(lines) {
+  const result = [[]];
+  for (const line of lines) {
+    if (/^---\s*$/.test(line.content)) {
+      result.push([]);
+      continue;
+    }
+    result.at(-1)?.push(line);
+  }
+  return result.filter((document) => document.length > 0);
+}
+function tokens(path2, lines) {
+  const groups = yamlFile5.test(path2) ? documents3(lines) : [lines];
+  return groups.flatMap((group) => {
+    const kinds3 = group.map(({ content }) => /^\s*(?:-\s*)?kind:\s*["']?(\w+)/.exec(content)?.[1]).filter((name) => name !== void 0);
+    if (yamlFile5.test(path2) && kinds3.length > 0 && !kinds3.includes("Secret")) {
+      return [];
+    }
+    const found = [];
+    for (const { line, content, added } of group) {
+      if (!added || commentLine102.test(content)) {
+        continue;
+      }
+      if (tokenSecret.some((pattern) => pattern.test(content)) && !lookup.test(content)) {
+        found.push({ line, kind: "secret" });
+      } else if (createToken.test(content)) {
+        const duration2 = durationFlag.exec(content)?.[1];
+        if (duration2 !== void 0 && seconds2(duration2) > oneWeek) {
+          found.push({ line, kind: "duration" });
+        }
+      }
+    }
+    return found;
+  });
+}
+var clusterAdminBinding = /ClusterRoleBinding|cluster_role_binding|clusterrolebinding/i;
+var clusterAdmin = /\bname["']?\s*[:=]\s*["']?cluster-admin["']?|--clusterrole[=\s]+["']?cluster-admin\b/;
+var phrases11 = {
+  secret: "a Secret of type `kubernetes.io/service-account-token`, which Kubernetes fills with a service account token that never expires",
+  duration: "a service account token with `kubectl create token` that lasts more than a week"
+};
+var longLivedServiceAccountTokenRule = {
+  id: "long-lived-service-account-token",
+  description: "Warns about Kubernetes service account tokens that do not expire or last more than a week: Secrets of type `kubernetes.io/service-account-token`, in manifests, Terraform, scripts, and client code, and `kubectl create token` with a long `--duration`.",
+  run({ files, config: config3 }) {
+    if (!config3.rules.longLivedServiceAccountToken.enabled) {
+      return [];
+    }
+    const testGlobs = config3.rules.missingTests.testGlobs;
+    return files.flatMap((file) => {
+      if (!sourceFile13.test(file.path) || file.patch === void 0 || ciOrTestSetup34.test(file.path) || scannerOrLab.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
+        return [];
+      }
+      const lines = patchLines(file.patch);
+      const found = tokens(file.path, lines);
+      if (found.length === 0) {
+        return [];
+      }
+      const text = lines.map(({ content }) => content).join("\n");
+      const admin = clusterAdminBinding.test(text) && clusterAdmin.test(text);
+      const lineNumbers = [...new Set(found.map(({ line }) => line))].sort((left, right) => left - right);
+      const { text: where, plural } = describeLines(lineNumbers);
+      const kinds3 = Object.keys(phrases11).filter((kind) => found.some((entry3) => entry3.kind === kind));
+      return [
+        {
+          ruleId: "long-lived-service-account-token",
+          title: "Long-lived Kubernetes service account token",
+          severity: admin ? "high" : "warning",
+          file: file.path,
+          line: lineNumbers[0],
+          lines: lineNumbers,
+          message: `${where} ${plural ? "create" : "creates"} ${listOf(kinds3.map((kind) => phrases11[kind]))}. Anyone who can read Secrets in the namespace, or finds a copy in a CI setting, kubeconfig, or log, can act as the service account until someone deletes the Secret or the token runs out${admin ? ". This file also binds a service account to `cluster-admin`, so the token may control the whole cluster" : ""}.`,
+          recommendation: "Use short-lived tokens from the TokenRequest API instead: the projected token Kubernetes mounts in pods, `kubectl create token` with a `--duration` of hours, and workload identity federation for CI systems and tools outside the cluster. If a long-lived token cannot be avoided, give its service account only the roles it needs, never `cluster-admin`, and delete the Secret to revoke it."
+        }
+      ];
+    });
+  }
+};
+
 // src/rules/dependency-risk.ts
 var ecosystemHints = [
   [/package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock/, "Node.js"],
@@ -30148,7 +30259,7 @@ var migrationName = /(?:^|\/)versions\/[^/]+$|(?:^|\/)[Vv]?\d[^/]*$/;
 var rollbackFile = /(?:^|[._/-])down\.sql$|(?:^|\/)U\d[^/]*__[^/]*\.sql$/i;
 var rollbackStart = /^\s*(?:def\s+(?:self\.)?down(?:grade)?\b|(?:(?:public|protected|private|internal|override|static|async|export|function|void)\s+)*[Dd]own\s*\(|(?:module\.)?exports\.down\s*=|down\s*:\s*(?:async\s*)?(?:function\b|\()|func\s+(?:[Dd]own\w*|\w*Down\w*)\s*\()|^\s*--\s*(?:\+(?:goose|migrate)\s+down|migrate:down)\b/i;
 var forwardStart = /^\s*(?:def\s+(?:self\.)?(?:up(?:grade)?|change)\b|(?:(?:public|protected|private|internal|override|static|async|export|function|void)\s+)*[Uu]p\s*\(|(?:module\.)?exports\.up\s*=|up\s*:\s*(?:async\s*)?(?:function\b|\()|func\s+(?:[Uu]p\w*|\w*Up\w*)\s*\()|^\s*--\s*(?:\+(?:goose|migrate)\s+up|migrate:up)\b/i;
-var commentLine102 = /^\s*(?:--|#|\/\/|\/\*|\*)/;
+var commentLine103 = /^\s*(?:--|#|\/\/|\/\*|\*)/;
 var operationDefinition = /^\s*(?:class|def|module|raise|throw)\s/;
 var definition3 = /^(\s*)(?:(?:public|protected|private|internal|override|static|async|export|void)\s+)*(?:def\s+(?:self\.)?|function\s+|func\s+(?:\([^)]*\)\s*)?)(\w+)/;
 var destructiveMigrationRule = {
@@ -30206,7 +30317,7 @@ function findChanges(path2, patch) {
     if (sql) {
       ({ code: code4, inBlockComment } = stripSqlComments(content, inBlockComment));
     }
-    if (!added || rollbackIndent !== void 0 || commentLine102.test(code4) || operationDefinition.test(code4)) {
+    if (!added || rollbackIndent !== void 0 || commentLine103.test(code4) || operationDefinition.test(code4)) {
       continue;
     }
     for (const { kind, pattern } of kinds) {
@@ -30303,7 +30414,7 @@ var csrf = {
   ]
 };
 var checks = [tls, token, csrf];
-var commentLine103 = /^\s*(?:#|\/\/|\/\*|\*)/;
+var commentLine104 = /^\s*(?:#|\/\/|\/\*|\*)/;
 var importLine2 = /^\s*(?:from\s+[\w.]+\s+import|import)\b/;
 var definitionLine3 = /^\s*(?:func\s|(?:(?:public|protected|private|internal|abstract|final|static|sealed|open|data)\s+)*(?:class|interface|enum|record|object)\s+\w)/;
 var documentation77 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
@@ -30320,7 +30431,7 @@ var disabledSecurityCheckRule = {
         return [];
       }
       const found = addedLines(file.patch).flatMap(
-        ({ line, content }) => commentLine103.test(content) || importLine2.test(content) || definitionLine3.test(content) ? [] : checksIn(content).map((check) => ({ line, check }))
+        ({ line, content }) => commentLine104.test(content) || importLine2.test(content) || definitionLine3.test(content) ? [] : checksIn(content).map((check) => ({ line, check }))
       );
       if (found.length === 0) {
         return [];
@@ -32178,7 +32289,7 @@ var kinds2 = [
 var capabilityKind = kinds2[1];
 var capabilityItem = /^\s*-\s*["']?(?:CAP_)?(?:ALL|SYS_ADMIN)["']?\s*(?:#.*)?$/;
 var mappingKey = /^\s*([\w-]+)\s*:\s*(?:#.*)?$/;
-var commentLine104 = /^\s*#/;
+var commentLine105 = /^\s*#/;
 var documentation78 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var privilegedContainerRule = {
   id: "privileged-container",
@@ -32222,7 +32333,7 @@ function findSettings2(patch) {
     if (startsHunk) {
       listKey2 = "";
     }
-    if (commentLine104.test(content)) {
+    if (commentLine105.test(content)) {
       continue;
     }
     const key2 = mappingKey.exec(content)?.[1];
@@ -32256,7 +32367,7 @@ var labels20 = {
 };
 var dockerfile = /(?:^|\/)(?:(?:Dockerfile|Containerfile)(?:\.[\w.-]{1,100})?|[\w.-]{1,100}\.(?:dockerfile|containerfile))$/i;
 var instruction = /^\s*([A-Za-z]{2,11})\s+(.*)$/;
-var commentLine105 = /^\s*#/;
+var commentLine106 = /^\s*#/;
 var secretWords3 = /* @__PURE__ */ new Set(["password", "passwd", "secret", "token", "apikey", "credential", "credentials"]);
 var secretPairs3 = [
   ["api", "key"],
@@ -32332,7 +32443,7 @@ function readInstructions(patch) {
     if (startsHunk) {
       current = void 0;
     }
-    if (commentLine105.test(content)) {
+    if (commentLine106.test(content)) {
       continue;
     }
     const continues = /\\\s*$/.test(content);
@@ -32422,7 +32533,7 @@ var settings29 = [
   }
 ];
 var allowsEverything = settings29[0];
-var commentLine106 = /^\s*(?:#|\/\/)/;
+var commentLine107 = /^\s*(?:#|\/\/)/;
 var effect2 = /\b[Ee]ffect["']?\s*[=:]\s*["']?(Allow|Deny)\b/;
 var statementReach = 15;
 var insecureInfrastructureRule = {
@@ -32463,7 +32574,7 @@ var insecureInfrastructureRule = {
 function findSettings3(lines, terraform2) {
   const found = [];
   for (const [index, { line, content, added }] of lines.entries()) {
-    if (!added || commentLine106.test(content)) {
+    if (!added || commentLine107.test(content)) {
       continue;
     }
     for (const setting of settings29) {
@@ -32513,16 +32624,16 @@ var labels21 = {
   "wildcard-resources": "covers every resource",
   escalation: "allows the escalate, bind, or impersonate verbs, which grant more than the role holds"
 };
-var yamlFile5 = /\.ya?ml$/i;
+var yamlFile6 = /\.ya?ml$/i;
 var documentation79 = /(?:^|\/)docs?\//i;
 var rbacMarker = /^\s*kind\s*:\s*["']?(?:Cluster)?Role(?:Binding)?["']?\s*$|^\s*(?:roleRef|apiGroups)\s*:/;
 var listKey = /^\s*(?:-\s+)?(verbs|resources|apiGroups)\s*:\s*(.*)$/;
 var listItem = /^\s*-\s*(.*?)\s*(?:#.*)?$/;
 var wildcard = /^["']?\*["']?$/;
-var clusterAdmin = /^\s*name\s*:\s*["']?cluster-admin["']?\s*(?:#.*)?$/;
+var clusterAdmin2 = /^\s*name\s*:\s*["']?cluster-admin["']?\s*(?:#.*)?$/;
 var everyone = /^\s*(?:-\s+)?name\s*:\s*["']?system:(?:anonymous|unauthenticated|authenticated)["']?\s*(?:#.*)?$/;
 var escalationVerbs = /* @__PURE__ */ new Set(["escalate", "bind", "impersonate"]);
-var commentLine107 = /^\s*#/;
+var commentLine108 = /^\s*#/;
 var kubernetesRbacRule = {
   id: "kubernetes-rbac",
   description: "Flags Kubernetes RBAC that binds cluster-admin, grants roles to everyone, or allows every verb or resource.",
@@ -32532,7 +32643,7 @@ var kubernetesRbacRule = {
     }
     const testGlobs = config3.rules.missingTests.testGlobs;
     return files.flatMap((file) => {
-      if (file.patch === void 0 || !yamlFile5.test(file.path) || documentation79.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
+      if (file.patch === void 0 || !yamlFile6.test(file.path) || documentation79.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
         return [];
       }
       const found = findGrants(file.patch);
@@ -32571,7 +32682,7 @@ function findGrants(patch) {
     if (startsHunk) {
       key2 = void 0;
     }
-    if (commentLine107.test(content) || content.trim() === "") {
+    if (commentLine108.test(content) || content.trim() === "") {
       continue;
     }
     const indent = content.length - content.trimStart().length;
@@ -32589,7 +32700,7 @@ function findGrants(patch) {
     if (!added) {
       continue;
     }
-    if (clusterAdmin.test(content)) {
+    if (clusterAdmin2.test(content)) {
       found.push({ line, kind: "cluster-admin" });
     }
     if (everyone.test(content)) {
@@ -32626,7 +32737,7 @@ var dockerChmod = /--chmod=([0-7]{1,4}|[ugoa+=,\-rwxXst]{1,50})(?=\s|$)/g;
 var chmodCall = /\b(?:chmod|Chmod|chmodSync|lchmod|fchmod)\s*\(\s*[^,()]{1,300},\s*(0o?[0-7]{3,4})\b/g;
 var shellUmask = /(?:^|[\s;&|(])umask\s+(0{0,4}[0-7]{1,4})(?=\s|$|[;&|)])/g;
 var umaskCall = /\b(?:umask|Umask)\s*\(\s*(0o?[0-7]{0,4}|0)\s*\)/g;
-var commentLine108 = /^\s*(?:#|\/\/|\*|REM\b|::)/i;
+var commentLine109 = /^\s*(?:#|\/\/|\*|REM\b|::)/i;
 var documentation80 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var filePermissionsRule = {
   id: "file-permissions",
@@ -32641,7 +32752,7 @@ var filePermissionsRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine108.test(content) ? kindsIn(content).map((kind) => ({ line, kind })) : []
+        ({ line, content, added }) => added && !commentLine109.test(content) ? kindsIn(content).map((kind) => ({ line, kind })) : []
       );
       if (found.length === 0) {
         return [];
@@ -32737,7 +32848,7 @@ var weakHash = /\bhashlib\.(?:md5|sha1)\s*\(|\bhashlib\.new\(\s*["'](?:md5|sha1)
 var brokenCipher = /\bcreateCipher(?:iv)?\(\s*["'](?:des|des-ede3?|des3|rc4|rc2|bf|blowfish)(?:-[\w-]{1,20})?["']|\bCipher\.getInstance\(\s*"(?:DES|DESede|TripleDES|RC4|ARCFOUR|RC2|Blowfish)\b|\b(?:DES|DES3|ARC4|ARC2|Blowfish)\.new\(|\b(?:des\.New(?:TripleDES)?Cipher|rc4\.NewCipher)\(|\b(?:DES|TripleDES|RC2)\.Create\(/;
 var ecbMode = /\bMODE_ECB\b|(?<!RSA)\/ECB\/|\bcreateCipher(?:iv)?\(\s*["'][\w-]{1,30}-ecb["']|\bCipher\.getInstance\(\s*"AES"\s*\)|\bCipherMode\.ECB\b|\bmodes\.ECB\(/;
 var weakRandom = /\bMath\.random\(\)|\brandom\.(?:random|randint|randrange|choice|choices|sample|getrandbits)\(|\brand\(\)|\bmt_rand\(/;
-var commentLine109 = /^\s*(?:#|\/\/|\*|--)/;
+var commentLine110 = /^\s*(?:#|\/\/|\*|--)/;
 var minified = /\.min\.(?:js|mjs|cjs)$/i;
 var maxLineLength72 = 500;
 var documentation81 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
@@ -32754,7 +32865,7 @@ var weakCryptoRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine109.test(content) && content.length <= maxLineLength72 ? kindsIn2(content).map((kind) => ({ line, kind })) : []
+        ({ line, content, added }) => added && !commentLine110.test(content) && content.length <= maxLineLength72 ? kindsIn2(content).map((kind) => ({ line, kind })) : []
       );
       if (found.length === 0) {
         return [];
@@ -32813,7 +32924,7 @@ var settings30 = [
   // Nokogiri and libxml-ruby.
   /\bconfig\.(?:noent|dtdload)\b|\b(?:ParseOptions|Options)::(?:NOENT|DTDLOAD)\b/
 ];
-var commentLine110 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine111 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation82 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var xmlExternalEntitiesRule = {
   id: "xml-external-entities",
@@ -32828,7 +32939,7 @@ var xmlExternalEntitiesRule = {
         return [];
       }
       const lines = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine110.test(content) && settings30.some((pattern) => pattern.test(content)) ? [line] : []
+        ({ line, content, added }) => added && !commentLine111.test(content) && settings30.some((pattern) => pattern.test(content)) ? [line] : []
       );
       if (lines.length === 0) {
         return [];
@@ -32877,7 +32988,7 @@ var patterns = [
 var digest = /\bcreate(?:Hash|Hmac)\b|\bhmac\b|\.digest\s*\(/i;
 var allFields = /^\s*fields\s*=\s*["']__all__["']/;
 var filterSet = /\bFilterSet\b|(?:^|\/)filters?\.py$/;
-var commentLine111 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine112 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation83 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var massAssignmentRule = {
   id: "mass-assignment",
@@ -32894,7 +33005,7 @@ var massAssignmentRule = {
       const lines = patchLines(file.patch);
       const filters = filterSet.test(file.path) || lines.some(({ content }) => filterSet.test(content));
       const found = lines.flatMap(({ line, content, added }) => {
-        if (!added || commentLine111.test(content)) {
+        if (!added || commentLine112.test(content)) {
           return [];
         }
         const kinds3 = patterns.filter(([kind, pattern]) => pattern.test(content) && !(kind === "whole-request" && digest.test(content))).map(([kind]) => kind);
@@ -33150,7 +33261,7 @@ var languages7 = [
     )
   }
 ];
-var commentLine112 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine113 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation84 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var minified2 = /\.min\.(?:js|mjs|cjs)$/i;
 var maxLineLength73 = 1e3;
@@ -33168,7 +33279,7 @@ var redosRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(({ line, content, added }) => {
-        if (!added || commentLine112.test(content) || content.length > maxLineLength73) {
+        if (!added || commentLine113.test(content) || content.length > maxLineLength73) {
           return [];
         }
         const group = language.find(content).map(({ pattern, raw }) => ambiguousGroup(raw ? pattern : unescapeString(pattern))).find((match2) => match2 !== void 0);
@@ -33221,7 +33332,7 @@ var patterns2 = [
   // `iex (iwr ...)`, `iex ((New-Object Net.WebClient).DownloadString(...))`
   new RegExp(String.raw`\b(?:iex|Invoke-Expression)\s*\(+\s*(?:New-Object\b[^)]{0,200}\)\.)?${downloader}\b`, "i")
 ];
-var commentLine113 = /^\s*(?:#|\/\/|REM\b|::)/i;
+var commentLine114 = /^\s*(?:#|\/\/|REM\b|::)/i;
 var documentation85 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var firstUrl2 = /\b(https?):\/\/([^\s"'|)/:\\]+)/i;
 var remoteScriptRule = {
@@ -33285,7 +33396,7 @@ function commands3(patch) {
     if (startsHunk) {
       flush();
     }
-    if (commentLine113.test(content)) {
+    if (commentLine114.test(content)) {
       continue;
     }
     const continues = /\\\s*$/.test(content);
@@ -34039,7 +34150,7 @@ var languageStrings = [
   [/\.php$/i, /"[^"]*\$[a-zA-Z_]|"\s*\.\s*\$|\$\w+\s*\.\s*"/],
   [/\.cs$/i, /\$@?"[^"]*\{/]
 ];
-var commentLine114 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine115 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation88 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var sqlInjectionRule = {
   id: "sql-injection",
@@ -34081,7 +34192,7 @@ function findBuiltSql(patch, patterns3) {
     if (startsHunk) {
       pendingCall = void 0;
     }
-    if (commentLine114.test(content)) {
+    if (commentLine115.test(content)) {
       continue;
     }
     const call = sqlCall.exec(content) ?? sqlVariable.exec(content);
@@ -34302,6 +34413,7 @@ var defaultRules = [
   allowAllNetworkPolicyRule,
   cognitoGuestAccessRule,
   gcpDefaultServiceAccountRule,
+  longLivedServiceAccountTokenRule,
   sqlInjectionRule,
   insecureWebConfigRule,
   weakCryptoRule,
@@ -34920,6 +35032,7 @@ var ruleAreas = {
   "allow-all-network-policy": "infrastructure",
   "cognito-guest-access": "infrastructure",
   "gcp-default-service-account": "infrastructure",
+  "long-lived-service-account-token": "secrets",
   "disabled-security-check": "code",
   "hidden-unicode": "code",
   "blanket-suppression": "code",
@@ -35108,6 +35221,7 @@ var ruleQuestions = {
   "allow-all-network-policy": "Which sources does each workload need, and could the policy name only those?",
   "cognito-guest-access": "Does the app need guest access, and what exactly can the unauthenticated role do?",
   "gcp-default-service-account": "Does this VM have its own service account with only the roles it needs?",
+  "long-lived-service-account-token": "Could this client get a short-lived token from the TokenRequest API instead of one that does not expire?",
   "disabled-security-check": "Is turning off each security check intended, and limited to where it is needed?",
   "hidden-unicode": "Do the lines with hidden characters do what they appear to do?",
   "blanket-suppression": "Can the blanket suppressions name the rules they skip?",
@@ -35265,6 +35379,7 @@ var ruleSections = {
   "allow-all-network-policy": "Allow-All Network Policies",
   "cognito-guest-access": "Cognito Guest Access",
   "gcp-default-service-account": "Default Google Cloud Service Accounts",
+  "long-lived-service-account-token": "Long-Lived Service Account Tokens",
   "sql-injection": "SQL Injection",
   "insecure-web-config": "Insecure Web Configuration",
   "weak-crypto": "Weak Cryptography",
