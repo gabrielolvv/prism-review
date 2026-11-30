@@ -2,6 +2,12 @@
 
 All notable changes to Prism Review are documented in this file.
 
+## 0.165.0 - 2026-11-30
+
+### Added
+
+- `webview-js-bridge` rule: reports Android WebViews that expose Java objects with `addJavascriptInterface` and load pages the app does not control, so every script on those pages can call the exposed methods with the app's permissions and data. Pages over plain HTTP are high; URLs from intents and deep links, directly or through a variable, without a host check are warnings. HTTPS and bundled pages, checked hosts, WebViews without a bridge, tests, and samples are not reported. On 1,573 Java and Kotlin files from GitHub's code search, it reports 151 in 131 repositories.
+
 ## 0.164.0 - 2026-11-30
 
 ### Added
