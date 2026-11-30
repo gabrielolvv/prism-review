@@ -126,6 +126,7 @@ export const ruleSections: Readonly<Record<string, string>> = {
   "long-lived-service-account-token": "Long-Lived Service Account Tokens",
   "mqtt-anonymous-access": "Anonymous MQTT Brokers",
   "remote-debugger-exposed": "Exposed Remote Debuggers",
+  "open-file-share": "Open File Shares",
   "sql-injection": "SQL Injection",
   "insecure-web-config": "Insecure Web Configuration",
   "weak-crypto": "Weak Cryptography",
