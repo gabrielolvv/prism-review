@@ -2,6 +2,12 @@
 
 All notable changes to Prism Review are documented in this file.
 
+## 0.171.0 - 2026-11-30
+
+### Added
+
+- `long-lived-service-account-token` rule: warns about Kubernetes service account tokens that do not expire, which anyone who can read Secrets in the namespace or finds a copy in a CI setting or kubeconfig can use until someone deletes the Secret. It reads Secrets of type `kubernetes.io/service-account-token` in manifests, Helm and OpenShift templates, Terraform, scripts, and client code, and `kubectl create token` with a `--duration` longer than a week, and reports high when the same file binds a service account to `cluster-admin`. Lookups and listings of existing token Secrets, policies and scanners that match the type, examples, and tests are skipped. On 5,145 files from GitHub's code search it reports 1,898 in 1,474 repositories, 347 of them high.
+
 ## 0.170.0 - 2026-11-30
 
 ### Added
