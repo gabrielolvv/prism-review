@@ -148,6 +148,7 @@ export const ruleAreas: Readonly<Record<string, Area>> = {
   "long-lived-cloud-key": "secrets",
   "allow-all-network-policy": "infrastructure",
   "cognito-guest-access": "infrastructure",
+  "gcp-default-service-account": "infrastructure",
   "disabled-security-check": "code",
   "hidden-unicode": "code",
   "blanket-suppression": "code",

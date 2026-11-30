@@ -740,6 +740,11 @@ export const prismConfigSchema = z.object({
           enabled: z.boolean().default(true)
         })
         .prefault({}),
+      gcpDefaultServiceAccount: z
+        .object({
+          enabled: z.boolean().default(true)
+        })
+        .prefault({}),
       plaintextCredentials: z
         .object({
           enabled: z.boolean().default(true)

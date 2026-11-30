@@ -1104,6 +1104,12 @@ import {
   testCognitoGuestAccessSkipsTestsAndCanBeDisabled
 } from "./unit/cognito-guest-access.test.js";
 import {
+  testGcpDefaultServiceAccountReadsEachForm,
+  testGcpDefaultServiceAccountReportsOneFindingPerFile,
+  testGcpDefaultServiceAccountSkipsDedicatedAccounts,
+  testGcpDefaultServiceAccountSkipsTestsAndCanBeDisabled
+} from "./unit/gcp-default-service-account.test.js";
+import {
   testConfigChangeReportsExtendedFiles,
   testParseExtendsReadsBothForms,
   testResolveConfigLimitsTheDepth,
@@ -1888,6 +1894,10 @@ const tests: Array<[string, Test]> = [
   ["cognito-guest-access reads each form", testCognitoGuestAccessReadsEachForm],
   ["cognito-guest-access skips closed pools", testCognitoGuestAccessSkipsClosedPools],
   ["cognito-guest-access skips tests and can be disabled", testCognitoGuestAccessSkipsTestsAndCanBeDisabled],
+  ["gcp-default-service-account reports one finding per file", testGcpDefaultServiceAccountReportsOneFindingPerFile],
+  ["gcp-default-service-account reads each form", testGcpDefaultServiceAccountReadsEachForm],
+  ["gcp-default-service-account skips dedicated accounts", testGcpDefaultServiceAccountSkipsDedicatedAccounts],
+  ["gcp-default-service-account skips tests and can be disabled", testGcpDefaultServiceAccountSkipsTestsAndCanBeDisabled],
   ["text output lists findings by severity", testRenderTextListsFindingsBySeverity],
   ["text output shows info findings when asked", testRenderTextShowsInfoFindingsWhenAsked],
   ["text output is colored only when asked", testRenderTextColorsOnlyWhenAsked],
