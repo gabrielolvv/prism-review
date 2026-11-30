@@ -118,6 +118,7 @@ export const ruleIds: readonly string[] = [
   "webview-js-bridge",
   "remote-shell-no-auth",
   "long-lived-cloud-key",
+  "allow-all-network-policy",
   "sql-injection",
   "insecure-web-config",
   "weak-crypto",

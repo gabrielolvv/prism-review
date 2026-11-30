@@ -120,6 +120,7 @@ export const ruleSections: Readonly<Record<string, string>> = {
   "webview-js-bridge": "WebView JavaScript Bridges",
   "remote-shell-no-auth": "Remote Shells Without a Login",
   "long-lived-cloud-key": "Long-Lived Cloud Keys",
+  "allow-all-network-policy": "Allow-All Network Policies",
   "sql-injection": "SQL Injection",
   "insecure-web-config": "Insecure Web Configuration",
   "weak-crypto": "Weak Cryptography",

@@ -1092,6 +1092,12 @@ import {
   testLongLivedCloudKeySkipsTestsAndCanBeDisabled
 } from "./unit/long-lived-cloud-key.test.js";
 import {
+  testAllowAllNetworkPolicyReadsEachPolicy,
+  testAllowAllNetworkPolicyReportsOneFindingPerFile,
+  testAllowAllNetworkPolicySkipsScopedPolicies,
+  testAllowAllNetworkPolicySkipsTestsAndCanBeDisabled
+} from "./unit/allow-all-network-policy.test.js";
+import {
   testConfigChangeReportsExtendedFiles,
   testParseExtendsReadsBothForms,
   testResolveConfigLimitsTheDepth,
@@ -1868,6 +1874,10 @@ const tests: Array<[string, Test]> = [
   ["long-lived-cloud-key reads each form", testLongLivedCloudKeyReadsEachForm],
   ["long-lived-cloud-key skips references and federation", testLongLivedCloudKeySkipsReferencesAndFederation],
   ["long-lived-cloud-key skips tests and can be disabled", testLongLivedCloudKeySkipsTestsAndCanBeDisabled],
+  ["allow-all-network-policy reports one finding per file", testAllowAllNetworkPolicyReportsOneFindingPerFile],
+  ["allow-all-network-policy reads each policy", testAllowAllNetworkPolicyReadsEachPolicy],
+  ["allow-all-network-policy skips scoped policies", testAllowAllNetworkPolicySkipsScopedPolicies],
+  ["allow-all-network-policy skips tests and can be disabled", testAllowAllNetworkPolicySkipsTestsAndCanBeDisabled],
   ["text output lists findings by severity", testRenderTextListsFindingsBySeverity],
   ["text output shows info findings when asked", testRenderTextShowsInfoFindingsWhenAsked],
   ["text output is colored only when asked", testRenderTextColorsOnlyWhenAsked],
