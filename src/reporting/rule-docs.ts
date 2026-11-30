@@ -118,6 +118,7 @@ export const ruleSections: Readonly<Record<string, string>> = {
   "nginx-config-risk": "Risky nginx Configuration",
   "open-proxy": "Open Forward Proxies",
   "webview-js-bridge": "WebView JavaScript Bridges",
+  "remote-shell-no-auth": "Remote Shells Without a Login",
   "sql-injection": "SQL Injection",
   "insecure-web-config": "Insecure Web Configuration",
   "weak-crypto": "Weak Cryptography",
