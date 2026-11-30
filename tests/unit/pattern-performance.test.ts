@@ -67,7 +67,9 @@ const cases: Array<[path: string, prefix: string, repeated: string, context?: st
   ["scripts/run.sh", "debugpy ", "--listen 0"],
   ["php/xdebug.ini", "", "discover_client_host= "],
   ["mosquitto/mosquitto.conf", "", "allow_anonymous "],
-  ["scripts/mqtt.sh", "sed -i ", "s/a"]
+  ["scripts/mqtt.sh", "sed -i ", "s/a"],
+  ["etc/exports", "/srv ", " *("],
+  ["samba/smb.conf", "guest ok = yes ", "[a] "]
 ];
 
 export function testRulePatternsStayLinearOnLongLines(): void {

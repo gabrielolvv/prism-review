@@ -2,6 +2,12 @@
 
 All notable changes to Prism Review are documented in this file.
 
+## 0.174.0 - 2026-11-30
+
+### Added
+
+- `open-file-share` rule: flags file shares that anyone who reaches them can use without a login: NFS exports to `*`, `0.0.0.0/0`, or `::/0` in `/etc/exports` and the scripts, playbooks, and Dockerfiles that write it, Samba shares with `guest ok = yes` or `public = yes`, and vsftpd's `anonymous_enable=YES`. It reports high when the share allows writes, with `rw` or `no_root_squash`, `read only = no`, or anonymous uploads, since anyone can then replace and plant files that other machines run. Exports to named hosts and subnets, Samba shares with logins, the printers share, examples, tests, and capture-the-flag labs are skipped. On 4,756 files from GitHub's code search it reports 1,100 in 935 repositories, 846 of them high.
+
 ## 0.173.0 - 2026-11-30
 
 ### Added

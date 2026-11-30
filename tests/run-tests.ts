@@ -1128,6 +1128,12 @@ import {
   testRemoteDebuggerExposedSkipsDevelopmentAndCanBeDisabled
 } from "./unit/remote-debugger-exposed.test.js";
 import {
+  testOpenFileShareReadsEachService,
+  testOpenFileShareReportsOneFindingPerFile,
+  testOpenFileShareSkipsLimitedShares,
+  testOpenFileShareSkipsTestsAndCanBeDisabled
+} from "./unit/open-file-share.test.js";
+import {
   testConfigChangeReportsExtendedFiles,
   testParseExtendsReadsBothForms,
   testResolveConfigLimitsTheDepth,
@@ -1928,6 +1934,10 @@ const tests: Array<[string, Test]> = [
   ["remote-debugger-exposed reads each debugger", testRemoteDebuggerExposedReadsEachDebugger],
   ["remote-debugger-exposed skips local and client modes", testRemoteDebuggerExposedSkipsLocalAndClientModes],
   ["remote-debugger-exposed skips development and can be disabled", testRemoteDebuggerExposedSkipsDevelopmentAndCanBeDisabled],
+  ["open-file-share reports one finding per file", testOpenFileShareReportsOneFindingPerFile],
+  ["open-file-share reads each service", testOpenFileShareReadsEachService],
+  ["open-file-share skips limited shares", testOpenFileShareSkipsLimitedShares],
+  ["open-file-share skips tests and can be disabled", testOpenFileShareSkipsTestsAndCanBeDisabled],
   ["text output lists findings by severity", testRenderTextListsFindingsBySeverity],
   ["text output shows info findings when asked", testRenderTextShowsInfoFindingsWhenAsked],
   ["text output is colored only when asked", testRenderTextColorsOnlyWhenAsked],
