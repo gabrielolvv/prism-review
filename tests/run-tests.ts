@@ -1062,6 +1062,12 @@ import {
   testWorkflowAllSecretsSkipsNamedSecrets
 } from "./unit/workflow-all-secrets.test.js";
 import {
+  testNginxConfigRiskReadsEachRisk,
+  testNginxConfigRiskReportsOneFindingPerFile,
+  testNginxConfigRiskSkipsSafeSettings,
+  testNginxConfigRiskSkipsTestsAndCanBeDisabled
+} from "./unit/nginx-config-risk.test.js";
+import {
   testConfigChangeReportsExtendedFiles,
   testParseExtendsReadsBothForms,
   testResolveConfigLimitsTheDepth,
@@ -1818,6 +1824,10 @@ const tests: Array<[string, Test]> = [
   ["workflow-all-secrets reads each form", testWorkflowAllSecretsReadsEachForm],
   ["workflow-all-secrets skips named secrets", testWorkflowAllSecretsSkipsNamedSecrets],
   ["workflow-all-secrets skips examples and can be disabled", testWorkflowAllSecretsSkipsExamplesAndCanBeDisabled],
+  ["nginx-config-risk reports one finding per file", testNginxConfigRiskReportsOneFindingPerFile],
+  ["nginx-config-risk reads each risk", testNginxConfigRiskReadsEachRisk],
+  ["nginx-config-risk skips safe settings", testNginxConfigRiskSkipsSafeSettings],
+  ["nginx-config-risk skips tests and can be disabled", testNginxConfigRiskSkipsTestsAndCanBeDisabled],
   ["text output lists findings by severity", testRenderTextListsFindingsBySeverity],
   ["text output shows info findings when asked", testRenderTextShowsInfoFindingsWhenAsked],
   ["text output is colored only when asked", testRenderTextColorsOnlyWhenAsked],

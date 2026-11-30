@@ -115,6 +115,7 @@ export const ruleSections: Readonly<Record<string, string>> = {
   "ingress-snippet-annotations": "Ingress Snippet Annotations",
   "spoofable-bot-check": "Spoofable Bot Checks",
   "workflow-all-secrets": "Workflows Exposing Every Secret",
+  "nginx-config-risk": "Risky nginx Configuration",
   "sql-injection": "SQL Injection",
   "insecure-web-config": "Insecure Web Configuration",
   "weak-crypto": "Weak Cryptography",
