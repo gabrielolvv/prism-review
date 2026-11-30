@@ -119,6 +119,7 @@ export const ruleIds: readonly string[] = [
   "remote-shell-no-auth",
   "long-lived-cloud-key",
   "allow-all-network-policy",
+  "cognito-guest-access",
   "sql-injection",
   "insecure-web-config",
   "weak-crypto",

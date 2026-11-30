@@ -121,6 +121,7 @@ export const ruleSections: Readonly<Record<string, string>> = {
   "remote-shell-no-auth": "Remote Shells Without a Login",
   "long-lived-cloud-key": "Long-Lived Cloud Keys",
   "allow-all-network-policy": "Allow-All Network Policies",
+  "cognito-guest-access": "Cognito Guest Access",
   "sql-injection": "SQL Injection",
   "insecure-web-config": "Insecure Web Configuration",
   "weak-crypto": "Weak Cryptography",

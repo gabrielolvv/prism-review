@@ -1098,6 +1098,12 @@ import {
   testAllowAllNetworkPolicySkipsTestsAndCanBeDisabled
 } from "./unit/allow-all-network-policy.test.js";
 import {
+  testCognitoGuestAccessReadsEachForm,
+  testCognitoGuestAccessReportsOneFindingPerFile,
+  testCognitoGuestAccessSkipsClosedPools,
+  testCognitoGuestAccessSkipsTestsAndCanBeDisabled
+} from "./unit/cognito-guest-access.test.js";
+import {
   testConfigChangeReportsExtendedFiles,
   testParseExtendsReadsBothForms,
   testResolveConfigLimitsTheDepth,
@@ -1878,6 +1884,10 @@ const tests: Array<[string, Test]> = [
   ["allow-all-network-policy reads each policy", testAllowAllNetworkPolicyReadsEachPolicy],
   ["allow-all-network-policy skips scoped policies", testAllowAllNetworkPolicySkipsScopedPolicies],
   ["allow-all-network-policy skips tests and can be disabled", testAllowAllNetworkPolicySkipsTestsAndCanBeDisabled],
+  ["cognito-guest-access reports one finding per file", testCognitoGuestAccessReportsOneFindingPerFile],
+  ["cognito-guest-access reads each form", testCognitoGuestAccessReadsEachForm],
+  ["cognito-guest-access skips closed pools", testCognitoGuestAccessSkipsClosedPools],
+  ["cognito-guest-access skips tests and can be disabled", testCognitoGuestAccessSkipsTestsAndCanBeDisabled],
   ["text output lists findings by severity", testRenderTextListsFindingsBySeverity],
   ["text output shows info findings when asked", testRenderTextShowsInfoFindingsWhenAsked],
   ["text output is colored only when asked", testRenderTextColorsOnlyWhenAsked],
