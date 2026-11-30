@@ -32,7 +32,7 @@ export function testBrowserSecretKeyReadsEachSource(): void {
     ["src/groq.js", client("process.env.REACT_APP_GROQ_KEY", "Groq"), "high"],
     // A key through a variable, and a literal.
     ["src/ai.ts", ["const key = import.meta.env.VITE_OPENAI_KEY;", ...client("key")], "high"],
-    ["src/ai.ts", client("'sk-proj-abcdefghijklmnopqrstuvwxyz0123'"), "high"],
+    ["src/ai.ts", client("'abc-123-def-456-ghi-789-jkl'"), "high"],
     // Other build-time variables.
     ["src/ai.ts", client("process.env.OPENAI_API_KEY"), "warning"]
   ];
