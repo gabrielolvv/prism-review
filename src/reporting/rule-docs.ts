@@ -114,6 +114,7 @@ export const ruleSections: Readonly<Record<string, string>> = {
   "browser-secret-key": "Secret Keys in the Browser",
   "ingress-snippet-annotations": "Ingress Snippet Annotations",
   "spoofable-bot-check": "Spoofable Bot Checks",
+  "workflow-all-secrets": "Workflows Exposing Every Secret",
   "sql-injection": "SQL Injection",
   "insecure-web-config": "Insecure Web Configuration",
   "weak-crypto": "Weak Cryptography",
