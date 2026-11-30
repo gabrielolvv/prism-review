@@ -61,7 +61,13 @@ const cases: Array<[path: string, prefix: string, repeated: string, context?: st
   ["pom.xml", "<dependency>", "<groupId> "],
   ["build.gradle", "implementation '", "a"],
   ["build.gradle.kts", "implementation(group = \"", "a"],
-  ["gradle/libs.versions.toml", "a = ", "{ module = \"a", "[libraries]"]
+  ["gradle/libs.versions.toml", "a = ", "{ module = \"a", "[libraries]"],
+  ["Dockerfile", "", "-agentlib:jdwp=server=y,"],
+  ["scripts/start.sh", "dlv --headless ", "--listen="],
+  ["scripts/run.sh", "debugpy ", "--listen 0"],
+  ["php/xdebug.ini", "", "discover_client_host= "],
+  ["mosquitto/mosquitto.conf", "", "allow_anonymous "],
+  ["scripts/mqtt.sh", "sed -i ", "s/a"]
 ];
 
 export function testRulePatternsStayLinearOnLongLines(): void {

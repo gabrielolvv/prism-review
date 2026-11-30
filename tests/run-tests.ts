@@ -1122,6 +1122,12 @@ import {
   testMqttAnonymousAccessSkipsTestsAndCanBeDisabled
 } from "./unit/mqtt-anonymous-access.test.js";
 import {
+  testRemoteDebuggerExposedReadsEachDebugger,
+  testRemoteDebuggerExposedReportsOneFindingPerFile,
+  testRemoteDebuggerExposedSkipsLocalAndClientModes,
+  testRemoteDebuggerExposedSkipsDevelopmentAndCanBeDisabled
+} from "./unit/remote-debugger-exposed.test.js";
+import {
   testConfigChangeReportsExtendedFiles,
   testParseExtendsReadsBothForms,
   testResolveConfigLimitsTheDepth,
@@ -1918,6 +1924,10 @@ const tests: Array<[string, Test]> = [
   ["mqtt-anonymous-access reads each form", testMqttAnonymousAccessReadsEachForm],
   ["mqtt-anonymous-access skips local and authenticated brokers", testMqttAnonymousAccessSkipsLocalAndAuthenticatedBrokers],
   ["mqtt-anonymous-access skips tests and can be disabled", testMqttAnonymousAccessSkipsTestsAndCanBeDisabled],
+  ["remote-debugger-exposed reports one finding per file", testRemoteDebuggerExposedReportsOneFindingPerFile],
+  ["remote-debugger-exposed reads each debugger", testRemoteDebuggerExposedReadsEachDebugger],
+  ["remote-debugger-exposed skips local and client modes", testRemoteDebuggerExposedSkipsLocalAndClientModes],
+  ["remote-debugger-exposed skips development and can be disabled", testRemoteDebuggerExposedSkipsDevelopmentAndCanBeDisabled],
   ["text output lists findings by severity", testRenderTextListsFindingsBySeverity],
   ["text output shows info findings when asked", testRenderTextShowsInfoFindingsWhenAsked],
   ["text output is colored only when asked", testRenderTextColorsOnlyWhenAsked],

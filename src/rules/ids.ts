@@ -123,6 +123,7 @@ export const ruleIds: readonly string[] = [
   "gcp-default-service-account",
   "long-lived-service-account-token",
   "mqtt-anonymous-access",
+  "remote-debugger-exposed",
   "sql-injection",
   "insecure-web-config",
   "weak-crypto",
