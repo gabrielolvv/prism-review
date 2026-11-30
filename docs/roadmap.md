@@ -187,6 +187,7 @@ This roadmap is intentionally staged so the project grows like a real developer 
 - Workflows that expose every secret at once, with `toJSON(secrets)` or a computed `secrets[...]` (0.162.0).
 - nginx `alias` traversal, request-controlled `proxy_pass`, and `$uri` in redirects and headers (0.163.0).
 - Open forward proxies in Apache, Squid, and nginx (0.164.0).
+- Android WebView JavaScript bridges that load untrusted pages (0.165.0).
 
 ## Later
 
