@@ -1068,6 +1068,12 @@ import {
   testNginxConfigRiskSkipsTestsAndCanBeDisabled
 } from "./unit/nginx-config-risk.test.js";
 import {
+  testOpenProxyReadsEachServer,
+  testOpenProxyReportsOneFindingPerFile,
+  testOpenProxySkipsRestrictedProxies,
+  testOpenProxySkipsTestsAndCanBeDisabled
+} from "./unit/open-proxy.test.js";
+import {
   testConfigChangeReportsExtendedFiles,
   testParseExtendsReadsBothForms,
   testResolveConfigLimitsTheDepth,
@@ -1828,6 +1834,10 @@ const tests: Array<[string, Test]> = [
   ["nginx-config-risk reads each risk", testNginxConfigRiskReadsEachRisk],
   ["nginx-config-risk skips safe settings", testNginxConfigRiskSkipsSafeSettings],
   ["nginx-config-risk skips tests and can be disabled", testNginxConfigRiskSkipsTestsAndCanBeDisabled],
+  ["open-proxy reports one finding per file", testOpenProxyReportsOneFindingPerFile],
+  ["open-proxy reads each server", testOpenProxyReadsEachServer],
+  ["open-proxy skips restricted proxies", testOpenProxySkipsRestrictedProxies],
+  ["open-proxy skips tests and can be disabled", testOpenProxySkipsTestsAndCanBeDisabled],
   ["text output lists findings by severity", testRenderTextListsFindingsBySeverity],
   ["text output shows info findings when asked", testRenderTextShowsInfoFindingsWhenAsked],
   ["text output is colored only when asked", testRenderTextColorsOnlyWhenAsked],
