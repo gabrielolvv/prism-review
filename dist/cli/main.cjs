@@ -15500,6 +15500,7 @@ var ruleIds = [
   "long-lived-signed-url",
   "mutable-pending-intent",
   "supabase-missing-rls",
+  "default-credentials",
   "sql-injection",
   "insecure-web-config",
   "weak-crypto",
@@ -16024,6 +16025,9 @@ var prismConfigSchema = object({
       enabled: boolean2().default(true)
     }).prefault({}),
     supabaseMissingRls: object({
+      enabled: boolean2().default(true)
+    }).prefault({}),
+    defaultCredentials: object({
       enabled: boolean2().default(true)
     }).prefault({}),
     plaintextCredentials: object({
@@ -20760,8 +20764,8 @@ var hostHeaderRule = {
     const testGlobs = config3.rules.missingTests.testGlobs;
     return files.flatMap((file) => {
       const sources2 = hostSource.filter(({ files: pattern }) => pattern.test(file.path));
-      const settings31 = allowAll.filter(({ files: pattern }) => pattern.test(file.path));
-      if (sources2.length === 0 && settings31.length === 0 || file.patch === void 0 || documentation25.test(file.path) || skippedFile25.test(file.path) || // Development, example, and test apps accept any host on purpose.
+      const settings32 = allowAll.filter(({ files: pattern }) => pattern.test(file.path));
+      if (sources2.length === 0 && settings32.length === 0 || file.patch === void 0 || documentation25.test(file.path) || skippedFile25.test(file.path) || // Development, example, and test apps accept any host on purpose.
       developmentPath.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
         return [];
       }
@@ -20771,7 +20775,7 @@ var hostHeaderRule = {
         if (!added || content.length > maxLineLength30 || commentLine34.test(content)) {
           return;
         }
-        if (settings31.some(({ pattern }) => pattern.test(content))) {
+        if (settings32.some(({ pattern }) => pattern.test(content))) {
           found.push({ line, kind: "allowAll" });
         }
         if (sources2.some(({ pattern }) => pattern.test(content)) && !assignsHost.test(content) && buildsUrl.test(content) && lines.slice(Math.max(0, index - contextWindow), index + contextWindow + 1).some(({ content: near2 }) => emailFlow.test(near2))) {
@@ -21164,8 +21168,8 @@ var requestSizeLimitRule = {
     const testGlobs = config3.rules.missingTests.testGlobs;
     return files.flatMap((file) => {
       const javascript10 = /\.(?:[cm]?[jt]sx?)$/i.test(file.path);
-      const settings31 = turnedOff.filter(({ files: pattern }) => pattern.test(file.path));
-      if (settings31.length === 0 && !javascript10 || file.patch === void 0 || documentation29.test(file.path) || skippedFile29.test(file.path) || // Development, example, and test apps lift limits on purpose.
+      const settings32 = turnedOff.filter(({ files: pattern }) => pattern.test(file.path));
+      if (settings32.length === 0 && !javascript10 || file.patch === void 0 || documentation29.test(file.path) || skippedFile29.test(file.path) || // Development, example, and test apps lift limits on purpose.
       developmentPath.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
         return [];
       }
@@ -21174,7 +21178,7 @@ var requestSizeLimitRule = {
         if (!added || content.length > maxLineLength34 || commentLine38.test(content)) {
           continue;
         }
-        if (settings31.some(({ pattern }) => pattern.test(content)) || javascript10 && liftsParserLimit(content)) {
+        if (settings32.some(({ pattern }) => pattern.test(content)) || javascript10 && liftsParserLimit(content)) {
           found.push(line);
         }
       }
@@ -21677,15 +21681,15 @@ var bruteForceProtectionRule = {
     }
     const testGlobs = config3.rules.missingTests.testGlobs;
     return files.flatMap((file) => {
-      const settings31 = turnedOff2.filter(({ files: pattern }) => pattern.test(file.path));
+      const settings32 = turnedOff2.filter(({ files: pattern }) => pattern.test(file.path));
       const thresholds = highThresholds.filter(({ files: pattern }) => pattern.test(file.path));
-      if (settings31.length === 0 && thresholds.length === 0 || file.patch === void 0 || documentation33.test(file.path) || skippedFile33.test(file.path) || // Development, example, and test apps turn limits off on purpose.
+      if (settings32.length === 0 && thresholds.length === 0 || file.patch === void 0 || documentation33.test(file.path) || skippedFile33.test(file.path) || // Development, example, and test apps turn limits off on purpose.
       developmentPath.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
         return [];
       }
       const lines = patchLines(file.patch);
       const text = lines.map(({ content }) => content).join("\n");
-      const active = settings31.filter(({ context }) => context === void 0 || context.test(text));
+      const active = settings32.filter(({ context }) => context === void 0 || context.test(text));
       const found = [];
       for (const { line, content, added } of lines) {
         if (!added || content.length > maxLineLength38 || commentLine42.test(content)) {
@@ -22966,11 +22970,11 @@ var databaseTlsDisabledRule = {
   }
 };
 function connectionOnLine(content) {
-  for (const { pattern, settings: settings31, unverified } of connections) {
+  for (const { pattern, settings: settings32, unverified } of connections) {
     pattern.lastIndex = 0;
     for (const match2 of content.matchAll(pattern)) {
       const host = (match2[1] ?? match2[2] ?? "").replace(/^\[|\]$/g, "");
-      const kind = settings31.test(match2[0]) ? "off" : unverified.test(match2[0]) ? "unverified" : void 0;
+      const kind = settings32.test(match2[0]) ? "off" : unverified.test(match2[0]) ? "unverified" : void 0;
       if (kind !== void 0 && remote(host)) {
         return { host, kind };
       }
@@ -26179,9 +26183,9 @@ function yamlSecrets(lines) {
       blockIndent = void 0;
       entryIndent = void 0;
     }
-    const services = servicesStart.exec(content);
-    if (services !== null) {
-      servicesIndent = services[1]?.length ?? 0;
+    const services2 = servicesStart.exec(content);
+    if (services2 !== null) {
+      servicesIndent = services2[1]?.length ?? 0;
       return;
     }
     const block = blockStart.exec(content);
@@ -28963,7 +28967,7 @@ function jobsIn2(lines) {
 function stepSettings(lines, index) {
   const usesLine2 = lines[index]?.content ?? "";
   const stepIndent = indentOf7(usesLine2.replace(/^(\s*)-\s+/, "$1  "));
-  const settings31 = [];
+  const settings32 = [];
   for (const { content } of lines.slice(index + 1, index + 30)) {
     if (content.trim() === "" || commentLine88.test(content)) {
       continue;
@@ -28971,37 +28975,37 @@ function stepSettings(lines, index) {
     if (indentOf7(content) < stepIndent || /^\s*-\s/.test(content) && indentOf7(content) <= stepIndent) {
       break;
     }
-    settings31.push(content.trim());
+    settings32.push(content.trim());
   }
-  return settings31;
+  return settings32;
 }
-var enabled = (settings31, key2) => settings31.some((text) => new RegExp(`^${key2}\\s*:\\s*["']?(?!false\\b|["']|$)\\S`).test(text));
-var disabled = (settings31, key2) => settings31.some((text) => new RegExp(`^${key2}\\s*:\\s*["']?(?:false|off)\\b`).test(text));
-function restoresCache(action2, version4, settings31) {
+var enabled = (settings32, key2) => settings32.some((text) => new RegExp(`^${key2}\\s*:\\s*["']?(?!false\\b|["']|$)\\S`).test(text));
+var disabled = (settings32, key2) => settings32.some((text) => new RegExp(`^${key2}\\s*:\\s*["']?(?:false|off)\\b`).test(text));
+function restoresCache(action2, version4, settings32) {
   const name = action2.toLowerCase();
   const major = Number(/^v(\d+)/.exec(version4)?.[1] ?? Number.NaN);
   if (name === "actions/cache" || name === "actions/cache/restore") {
-    return !settings31.some((text) => /^lookup-only\s*:\s*true\b/.test(text));
+    return !settings32.some((text) => /^lookup-only\s*:\s*true\b/.test(text));
   }
   if (name === "swatinem/rust-cache") {
     return true;
   }
   if (name === "actions/setup-go") {
-    return Number.isNaN(major) || major >= 4 ? !disabled(settings31, "cache") : enabled(settings31, "cache");
+    return Number.isNaN(major) || major >= 4 ? !disabled(settings32, "cache") : enabled(settings32, "cache");
   }
   if (name === "gradle/actions/setup-gradle" || name === "gradle/gradle-build-action") {
-    return !settings31.some((text) => /^cache-disabled\s*:\s*true\b/.test(text));
+    return !settings32.some((text) => /^cache-disabled\s*:\s*true\b/.test(text));
   }
   if (name === "ruby/setup-ruby") {
-    return settings31.some((text) => /^bundler-cache\s*:\s*true\b/.test(text));
+    return settings32.some((text) => /^bundler-cache\s*:\s*true\b/.test(text));
   }
   if (name === "astral-sh/setup-uv") {
-    return settings31.some((text) => /^enable-cache\s*:\s*["']?true\b/.test(text));
+    return settings32.some((text) => /^enable-cache\s*:\s*["']?true\b/.test(text));
   }
   if (name === "docker/build-push-action" || name === "docker/bake-action") {
-    return settings31.some((text) => /\btype=gha\b/.test(text));
+    return settings32.some((text) => /\btype=gha\b/.test(text));
   }
-  return enabled(settings31, "cache");
+  return enabled(settings32, "cache");
 }
 function publishes(job) {
   const found = [];
@@ -31251,6 +31255,121 @@ var supabaseMissingRlsRule = {
   }
 };
 
+// src/rules/default-credentials.ts
+var deploymentFile = /\.(?:ya?ml|env|tf|tfvars|ini|conf|json)$|(?:^|\/)(?:\.env(?:\.[^/]*)?|Dockerfile[^/]*|[^/]*\.dockerfile)$/i;
+var developmentOrExample = /(?:^|[\/_.-])(?:e2e|integ\w*|tests?|testing|testdata|fixtures?|examples?|samples?|demos?|local|dev|development|devcontainer|override|sandbox|playground|tutorials?|workshops?|labs?|ci)(?:[\/_.-]|$)|(?:^|\/)(?:hack|docs?|\.devcontainer|\.github|\.circleci|\.gitlab|\.buildkite|src\/main\/docker)\/|(?:^|\/)(?:\.gitlab-ci\.ya?ml|\.travis\.ya?ml|azure-pipelines[^/]*\.ya?ml|bitbucket-pipelines\.ya?ml|cloudbuild\.ya?ml)$|\.env(?:\.[\w-]+)*\.(?:example|sample|template|tmpl|dist|defaults?)$|\.(?:example|sample|template)\.(?:ya?ml|env)$/i;
+var commentLine114 = /^\s*(?:#|\/\/|;)/;
+var composeFile4 = /(?:^|\/)[^/]*compose[^/]*\.ya?ml$/i;
+var bareEnvFile = /(?:^|\/)\.env$/i;
+var composeServices = /^services:\s*$/m;
+var kubernetesKind = /^kind:/m;
+var deployedPath = /(?:^|[\/_.-])(?:prod|production|deploy\w*|infra\w*|ops|stack|swarm|release|live|hosting|server|servers|vps|k8s|helm)(?:[\/_.-]|$)/i;
+var services = [
+  { name: "Grafana", admin: true, variables: /^(?:GF_SECURITY_ADMIN_PASSWORD|admin_password|adminPassword)$/, defaults: /^(?:admin|grafana|password|prom-operator)$/i },
+  { name: "MinIO", admin: true, variables: /^(?:MINIO_ROOT_PASSWORD|MINIO_SECRET_KEY|rootPassword|secretKey)$/, defaults: /^(?:minioadmin|minio123|minio|password)$/i },
+  { name: "RabbitMQ", admin: true, variables: /^(?:RABBITMQ_DEFAULT_PASS|RABBITMQ_PASSWORD|default_pass)$/, defaults: /^(?:guest|rabbitmq|password)$/i },
+  { name: "Keycloak", admin: true, variables: /^(?:KEYCLOAK_ADMIN_PASSWORD|KC_BOOTSTRAP_ADMIN_PASSWORD|KEYCLOAK_PASSWORD|KC_ADMIN_PASSWORD)$/, defaults: /^(?:admin|keycloak|password)$/i },
+  { name: "pgAdmin", admin: true, variables: /^PGADMIN_DEFAULT_PASSWORD$/, defaults: /^(?:admin|pgadmin|password|root)$/i },
+  { name: "Airflow", admin: true, variables: /^(?:_AIRFLOW_WWW_USER_PASSWORD|AIRFLOW_ADMIN_PASSWORD)$/, defaults: /^(?:airflow|admin|password)$/i },
+  { name: "Superset", admin: true, variables: /^(?:SUPERSET_ADMIN_PASSWORD|ADMIN_PASSWORD)$/, defaults: /^(?:admin|superset|password)$/i },
+  { name: "Elasticsearch", admin: true, variables: /^(?:ELASTIC_PASSWORD|ELASTICSEARCH_PASSWORD)$/, defaults: /^(?:changeme|elastic|password)$/i },
+  { name: "Neo4j", admin: true, variables: /^NEO4J_AUTH$/, defaults: /^neo4j\/(?:neo4j|password|test|admin)$/i },
+  { name: "Postgres", admin: false, variables: /^(?:POSTGRES_PASSWORD|POSTGRESQL_PASSWORD|postgresPassword)$/, defaults: /^(?:postgres|password|example|root|admin|123456)$/i },
+  { name: "MySQL or MariaDB", admin: false, variables: /^(?:MYSQL_ROOT_PASSWORD|MARIADB_ROOT_PASSWORD|MYSQL_PASSWORD|MARIADB_PASSWORD|rootPassword)$/, defaults: /^(?:root|mysql|mariadb|password|example|admin|123456)$/i },
+  { name: "MongoDB", admin: false, variables: /^(?:MONGO_INITDB_ROOT_PASSWORD|MONGODB_ROOT_PASSWORD|ME_CONFIG_MONGODB_ADMINPASSWORD)$/, defaults: /^(?:example|password|mongo|mongodb|admin|root)$/i }
+];
+var assignment14 = /^\s*-?\s*["']?([\w.]+)["']?\s*[:=]\s*["']?([^"'\s#,]+)["']?\s*,?\s*(?:#.*)?$/;
+var envName3 = /^\s*-?\s*name:\s*["']?(\w+)["']?\s*$/;
+var envValue3 = /^\s*value:\s*["']?([^"'\s#]+)["']?\s*(?:#.*)?$/;
+var namedPair = /\bname["']?\s*[:=]\s*["'](\w+)["']\s*,\s*["']?value["']?\s*[:=]\s*["']([^"']+)["']/;
+var serviceContext = {
+  adminPassword: { Grafana: /\b(?:grafana|kube-prometheus|prometheus-stack)\b/i },
+  admin_password: { Grafana: /\bgrafana\b|\[security\]/i },
+  rootPassword: { MinIO: /\bminio\b/i, "MySQL or MariaDB": /\b(?:mysql|mariadb)\b/i },
+  secretKey: { MinIO: /\bminio\b/i },
+  postgresPassword: { Postgres: /\bpostgres/i },
+  default_pass: { RabbitMQ: /\brabbit/i },
+  ADMIN_PASSWORD: { Superset: /\bsuperset\b/i }
+};
+function settings29(lines, path2) {
+  const text = `${path2}
+${lines.map(({ content }) => content).join("\n")}`;
+  const found = [];
+  lines.forEach(({ line, content, added }, index) => {
+    if (!added || commentLine114.test(content)) {
+      return;
+    }
+    let pair;
+    const envPairValue = envValue3.exec(content)?.[1];
+    const envPairName = envName3.exec(lines[index - 1]?.content ?? "")?.[1];
+    const direct = assignment14.exec(content);
+    const named2 = namedPair.exec(content);
+    if (named2 !== null) {
+      pair = [named2[1] ?? "", named2[2] ?? ""];
+    } else if (envPairValue !== void 0 && envPairName !== void 0) {
+      pair = [envPairName, envPairValue];
+    } else if (direct !== null) {
+      pair = [direct[1] ?? "", direct[2] ?? ""];
+    }
+    if (pair === void 0) {
+      return;
+    }
+    const [name, value] = pair;
+    const service = services.find((candidate) => {
+      if (!candidate.variables.test(name) || !candidate.defaults.test(value)) {
+        return false;
+      }
+      const contexts = serviceContext[name];
+      return contexts === void 0 || (contexts[candidate.name]?.test(text) ?? false);
+    });
+    if (service !== void 0) {
+      found.push({ line, service });
+    }
+  });
+  return found;
+}
+var defaultCredentialsRule = {
+  id: "default-credentials",
+  description: "Flags services deployed with the default password their image, chart, or documentation ships with, such as Grafana's `admin`, MinIO's `minioadmin`, RabbitMQ's `guest`, Keycloak's and pgAdmin's `admin`, and `postgres` or `root` for databases, outside development setups.",
+  run({ files, config: config3 }) {
+    if (!config3.rules.defaultCredentials.enabled) {
+      return [];
+    }
+    const testGlobs = config3.rules.missingTests.testGlobs;
+    return files.flatMap((file) => {
+      if (!deploymentFile.test(file.path) || file.patch === void 0 || developmentOrExample.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
+        return [];
+      }
+      const lines = patchLines(file.patch);
+      const content = lines.map((entry3) => entry3.content).join("\n");
+      const compose = composeFile4.test(file.path) || /\.ya?ml$/i.test(file.path) && composeServices.test(content) && !kubernetesKind.test(content);
+      if ((compose || bareEnvFile.test(file.path)) && !deployedPath.test(file.path)) {
+        return [];
+      }
+      const found = settings29(lines, file.path);
+      if (found.length === 0) {
+        return [];
+      }
+      const lineNumbers = [...new Set(found.map(({ line }) => line))].sort((left, right) => left - right);
+      const { text, plural } = describeLines(lineNumbers);
+      const names2 = [...new Set(found.map(({ service }) => service.name))];
+      const admin = found.some(({ service }) => service.admin);
+      return [
+        {
+          ruleId: "default-credentials",
+          title: "Service deployed with its default password",
+          severity: admin ? "high" : "warning",
+          file: file.path,
+          line: lineNumbers[0],
+          lines: lineNumbers,
+          message: `${text} ${plural ? "set" : "sets"} ${listOf(names2)} to the default password ${names2.length === 1 ? "it ships" : "they ship"} with, which attackers and scanners try first. Anyone who reaches the service logs in as its administrator${admin ? ", and from its console can read the data, change the configuration, and often run code" : " and can read and change every database"}.`,
+          recommendation: "Generate a long random password for each deployment, keep it in a secret store or a Kubernetes Secret, and pass it in with `secretKeyRef`, an `env_file` kept out of Git, or the chart's `existingSecret`. Rotate it on any deployment that already ran with the default."
+        }
+      ];
+    });
+  }
+};
+
 // src/rules/dependency-risk.ts
 var ecosystemHints = [
   [/package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock/, "Node.js"],
@@ -31318,7 +31437,7 @@ var migrationName = /(?:^|\/)versions\/[^/]+$|(?:^|\/)[Vv]?\d[^/]*$/;
 var rollbackFile = /(?:^|[._/-])down\.sql$|(?:^|\/)U\d[^/]*__[^/]*\.sql$/i;
 var rollbackStart = /^\s*(?:def\s+(?:self\.)?down(?:grade)?\b|(?:(?:public|protected|private|internal|override|static|async|export|function|void)\s+)*[Dd]own\s*\(|(?:module\.)?exports\.down\s*=|down\s*:\s*(?:async\s*)?(?:function\b|\()|func\s+(?:[Dd]own\w*|\w*Down\w*)\s*\()|^\s*--\s*(?:\+(?:goose|migrate)\s+down|migrate:down)\b/i;
 var forwardStart = /^\s*(?:def\s+(?:self\.)?(?:up(?:grade)?|change)\b|(?:(?:public|protected|private|internal|override|static|async|export|function|void)\s+)*[Uu]p\s*\(|(?:module\.)?exports\.up\s*=|up\s*:\s*(?:async\s*)?(?:function\b|\()|func\s+(?:[Uu]p\w*|\w*Up\w*)\s*\()|^\s*--\s*(?:\+(?:goose|migrate)\s+up|migrate:up)\b/i;
-var commentLine114 = /^\s*(?:--|#|\/\/|\/\*|\*)/;
+var commentLine115 = /^\s*(?:--|#|\/\/|\/\*|\*)/;
 var operationDefinition = /^\s*(?:class|def|module|raise|throw)\s/;
 var definition3 = /^(\s*)(?:(?:public|protected|private|internal|override|static|async|export|void)\s+)*(?:def\s+(?:self\.)?|function\s+|func\s+(?:\([^)]*\)\s*)?)(\w+)/;
 var destructiveMigrationRule = {
@@ -31376,7 +31495,7 @@ function findChanges(path2, patch) {
     if (sql) {
       ({ code: code4, inBlockComment } = stripSqlComments(content, inBlockComment));
     }
-    if (!added || rollbackIndent !== void 0 || commentLine114.test(code4) || operationDefinition.test(code4)) {
+    if (!added || rollbackIndent !== void 0 || commentLine115.test(code4) || operationDefinition.test(code4)) {
       continue;
     }
     for (const { kind, pattern } of kinds) {
@@ -31473,7 +31592,7 @@ var csrf = {
   ]
 };
 var checks = [tls, token, csrf];
-var commentLine115 = /^\s*(?:#|\/\/|\/\*|\*)/;
+var commentLine116 = /^\s*(?:#|\/\/|\/\*|\*)/;
 var importLine2 = /^\s*(?:from\s+[\w.]+\s+import|import)\b/;
 var definitionLine3 = /^\s*(?:func\s|(?:(?:public|protected|private|internal|abstract|final|static|sealed|open|data)\s+)*(?:class|interface|enum|record|object)\s+\w)/;
 var documentation77 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
@@ -31490,7 +31609,7 @@ var disabledSecurityCheckRule = {
         return [];
       }
       const found = addedLines(file.patch).flatMap(
-        ({ line, content }) => commentLine115.test(content) || importLine2.test(content) || definitionLine3.test(content) ? [] : checksIn(content).map((check) => ({ line, check }))
+        ({ line, content }) => commentLine116.test(content) || importLine2.test(content) || definitionLine3.test(content) ? [] : checksIn(content).map((check) => ({ line, check }))
       );
       if (found.length === 0) {
         return [];
@@ -33348,7 +33467,7 @@ var kinds2 = [
 var capabilityKind = kinds2[1];
 var capabilityItem = /^\s*-\s*["']?(?:CAP_)?(?:ALL|SYS_ADMIN)["']?\s*(?:#.*)?$/;
 var mappingKey = /^\s*([\w-]+)\s*:\s*(?:#.*)?$/;
-var commentLine116 = /^\s*#/;
+var commentLine117 = /^\s*#/;
 var documentation78 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var privilegedContainerRule = {
   id: "privileged-container",
@@ -33392,7 +33511,7 @@ function findSettings2(patch) {
     if (startsHunk) {
       listKey2 = "";
     }
-    if (commentLine116.test(content)) {
+    if (commentLine117.test(content)) {
       continue;
     }
     const key2 = mappingKey.exec(content)?.[1];
@@ -33426,7 +33545,7 @@ var labels20 = {
 };
 var dockerfile = /(?:^|\/)(?:(?:Dockerfile|Containerfile)(?:\.[\w.-]{1,100})?|[\w.-]{1,100}\.(?:dockerfile|containerfile))$/i;
 var instruction = /^\s*([A-Za-z]{2,11})\s+(.*)$/;
-var commentLine117 = /^\s*#/;
+var commentLine118 = /^\s*#/;
 var secretWords3 = /* @__PURE__ */ new Set(["password", "passwd", "secret", "token", "apikey", "credential", "credentials"]);
 var secretPairs3 = [
   ["api", "key"],
@@ -33502,7 +33621,7 @@ function readInstructions(patch) {
     if (startsHunk) {
       current = void 0;
     }
-    if (commentLine117.test(content)) {
+    if (commentLine118.test(content)) {
       continue;
     }
     const continues = /\\\s*$/.test(content);
@@ -33559,7 +33678,7 @@ function joinLabels6(labels26) {
 // src/rules/insecure-infrastructure.ts
 var terraformFile5 = /\.(?:tf|tf\.json|hcl)$/i;
 var templateFile = /\.(?:json|ya?ml)$/i;
-var settings29 = [
+var settings30 = [
   {
     label: "allows every action in an IAM policy",
     high: true,
@@ -33591,8 +33710,8 @@ var settings29 = [
     cloudFormation: /\bHttpTokens["']?\s*:\s*["']?optional\b/
   }
 ];
-var allowsEverything = settings29[0];
-var commentLine118 = /^\s*(?:#|\/\/)/;
+var allowsEverything = settings30[0];
+var commentLine119 = /^\s*(?:#|\/\/)/;
 var effect2 = /\b[Ee]ffect["']?\s*[=:]\s*["']?(Allow|Deny)\b/;
 var statementReach = 15;
 var insecureInfrastructureRule = {
@@ -33612,7 +33731,7 @@ var insecureInfrastructureRule = {
       if (found.length === 0) {
         return [];
       }
-      const listed = settings29.filter((setting) => found.some((match2) => match2.setting === setting));
+      const listed = settings30.filter((setting) => found.some((match2) => match2.setting === setting));
       const high3 = listed.some((setting) => setting.high);
       const { text, plural } = describeLines(found.map((match2) => match2.line));
       return [
@@ -33633,10 +33752,10 @@ var insecureInfrastructureRule = {
 function findSettings3(lines, terraform2) {
   const found = [];
   for (const [index, { line, content, added }] of lines.entries()) {
-    if (!added || commentLine118.test(content)) {
+    if (!added || commentLine119.test(content)) {
       continue;
     }
-    for (const setting of settings29) {
+    for (const setting of settings30) {
       const pattern = terraform2 ? setting.terraform : setting.cloudFormation;
       if (pattern === void 0 || !pattern.test(content)) {
         continue;
@@ -33692,7 +33811,7 @@ var wildcard = /^["']?\*["']?$/;
 var clusterAdmin2 = /^\s*name\s*:\s*["']?cluster-admin["']?\s*(?:#.*)?$/;
 var everyone = /^\s*(?:-\s+)?name\s*:\s*["']?system:(?:anonymous|unauthenticated|authenticated)["']?\s*(?:#.*)?$/;
 var escalationVerbs = /* @__PURE__ */ new Set(["escalate", "bind", "impersonate"]);
-var commentLine119 = /^\s*#/;
+var commentLine120 = /^\s*#/;
 var kubernetesRbacRule = {
   id: "kubernetes-rbac",
   description: "Flags Kubernetes RBAC that binds cluster-admin, grants roles to everyone, or allows every verb or resource.",
@@ -33741,7 +33860,7 @@ function findGrants(patch) {
     if (startsHunk) {
       key2 = void 0;
     }
-    if (commentLine119.test(content) || content.trim() === "") {
+    if (commentLine120.test(content) || content.trim() === "") {
       continue;
     }
     const indent = content.length - content.trimStart().length;
@@ -33796,7 +33915,7 @@ var dockerChmod = /--chmod=([0-7]{1,4}|[ugoa+=,\-rwxXst]{1,50})(?=\s|$)/g;
 var chmodCall = /\b(?:chmod|Chmod|chmodSync|lchmod|fchmod)\s*\(\s*[^,()]{1,300},\s*(0o?[0-7]{3,4})\b/g;
 var shellUmask = /(?:^|[\s;&|(])umask\s+(0{0,4}[0-7]{1,4})(?=\s|$|[;&|)])/g;
 var umaskCall = /\b(?:umask|Umask)\s*\(\s*(0o?[0-7]{0,4}|0)\s*\)/g;
-var commentLine120 = /^\s*(?:#|\/\/|\*|REM\b|::)/i;
+var commentLine121 = /^\s*(?:#|\/\/|\*|REM\b|::)/i;
 var documentation80 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var filePermissionsRule = {
   id: "file-permissions",
@@ -33811,7 +33930,7 @@ var filePermissionsRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine120.test(content) ? kindsIn(content).map((kind) => ({ line, kind })) : []
+        ({ line, content, added }) => added && !commentLine121.test(content) ? kindsIn(content).map((kind) => ({ line, kind })) : []
       );
       if (found.length === 0) {
         return [];
@@ -33907,7 +34026,7 @@ var weakHash = /\bhashlib\.(?:md5|sha1)\s*\(|\bhashlib\.new\(\s*["'](?:md5|sha1)
 var brokenCipher = /\bcreateCipher(?:iv)?\(\s*["'](?:des|des-ede3?|des3|rc4|rc2|bf|blowfish)(?:-[\w-]{1,20})?["']|\bCipher\.getInstance\(\s*"(?:DES|DESede|TripleDES|RC4|ARCFOUR|RC2|Blowfish)\b|\b(?:DES|DES3|ARC4|ARC2|Blowfish)\.new\(|\b(?:des\.New(?:TripleDES)?Cipher|rc4\.NewCipher)\(|\b(?:DES|TripleDES|RC2)\.Create\(/;
 var ecbMode = /\bMODE_ECB\b|(?<!RSA)\/ECB\/|\bcreateCipher(?:iv)?\(\s*["'][\w-]{1,30}-ecb["']|\bCipher\.getInstance\(\s*"AES"\s*\)|\bCipherMode\.ECB\b|\bmodes\.ECB\(/;
 var weakRandom = /\bMath\.random\(\)|\brandom\.(?:random|randint|randrange|choice|choices|sample|getrandbits)\(|\brand\(\)|\bmt_rand\(/;
-var commentLine121 = /^\s*(?:#|\/\/|\*|--)/;
+var commentLine122 = /^\s*(?:#|\/\/|\*|--)/;
 var minified = /\.min\.(?:js|mjs|cjs)$/i;
 var maxLineLength72 = 500;
 var documentation81 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
@@ -33924,7 +34043,7 @@ var weakCryptoRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine121.test(content) && content.length <= maxLineLength72 ? kindsIn2(content).map((kind) => ({ line, kind })) : []
+        ({ line, content, added }) => added && !commentLine122.test(content) && content.length <= maxLineLength72 ? kindsIn2(content).map((kind) => ({ line, kind })) : []
       );
       if (found.length === 0) {
         return [];
@@ -33965,7 +34084,7 @@ function joinLabels10(items) {
 }
 
 // src/rules/xml-external-entities.ts
-var settings30 = [
+var settings31 = [
   // lxml and Python's SAX parser.
   /\b(?:resolve_entities|load_dtd)\s*=\s*True\b|\bno_network\s*=\s*False\b/,
   /\bsetFeature\(\s*(?:[\w.]{0,40}\.)?feature_external_(?:ges|pes)\s*,\s*(?:True|1)\s*\)/,
@@ -33983,7 +34102,7 @@ var settings30 = [
   // Nokogiri and libxml-ruby.
   /\bconfig\.(?:noent|dtdload)\b|\b(?:ParseOptions|Options)::(?:NOENT|DTDLOAD)\b/
 ];
-var commentLine122 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine123 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation82 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var xmlExternalEntitiesRule = {
   id: "xml-external-entities",
@@ -33998,7 +34117,7 @@ var xmlExternalEntitiesRule = {
         return [];
       }
       const lines = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine122.test(content) && settings30.some((pattern) => pattern.test(content)) ? [line] : []
+        ({ line, content, added }) => added && !commentLine123.test(content) && settings31.some((pattern) => pattern.test(content)) ? [line] : []
       );
       if (lines.length === 0) {
         return [];
@@ -34047,7 +34166,7 @@ var patterns = [
 var digest = /\bcreate(?:Hash|Hmac)\b|\bhmac\b|\.digest\s*\(/i;
 var allFields = /^\s*fields\s*=\s*["']__all__["']/;
 var filterSet = /\bFilterSet\b|(?:^|\/)filters?\.py$/;
-var commentLine123 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine124 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation83 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var massAssignmentRule = {
   id: "mass-assignment",
@@ -34064,7 +34183,7 @@ var massAssignmentRule = {
       const lines = patchLines(file.patch);
       const filters = filterSet.test(file.path) || lines.some(({ content }) => filterSet.test(content));
       const found = lines.flatMap(({ line, content, added }) => {
-        if (!added || commentLine123.test(content)) {
+        if (!added || commentLine124.test(content)) {
           return [];
         }
         const kinds3 = patterns.filter(([kind, pattern]) => pattern.test(content) && !(kind === "whole-request" && digest.test(content))).map(([kind]) => kind);
@@ -34320,7 +34439,7 @@ var languages8 = [
     )
   }
 ];
-var commentLine124 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine125 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation84 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var minified2 = /\.min\.(?:js|mjs|cjs)$/i;
 var maxLineLength73 = 1e3;
@@ -34338,7 +34457,7 @@ var redosRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(({ line, content, added }) => {
-        if (!added || commentLine124.test(content) || content.length > maxLineLength73) {
+        if (!added || commentLine125.test(content) || content.length > maxLineLength73) {
           return [];
         }
         const group = language.find(content).map(({ pattern, raw }) => ambiguousGroup(raw ? pattern : unescapeString(pattern))).find((match2) => match2 !== void 0);
@@ -34391,7 +34510,7 @@ var patterns2 = [
   // `iex (iwr ...)`, `iex ((New-Object Net.WebClient).DownloadString(...))`
   new RegExp(String.raw`\b(?:iex|Invoke-Expression)\s*\(+\s*(?:New-Object\b[^)]{0,200}\)\.)?${downloader}\b`, "i")
 ];
-var commentLine125 = /^\s*(?:#|\/\/|REM\b|::)/i;
+var commentLine126 = /^\s*(?:#|\/\/|REM\b|::)/i;
 var documentation85 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var firstUrl2 = /\b(https?):\/\/([^\s"'|)/:\\]+)/i;
 var remoteScriptRule = {
@@ -34455,7 +34574,7 @@ function commands3(patch) {
     if (startsHunk) {
       flush();
     }
-    if (commentLine125.test(content)) {
+    if (commentLine126.test(content)) {
       continue;
     }
     const continues = /\\\s*$/.test(content);
@@ -35209,7 +35328,7 @@ var languageStrings = [
   [/\.php$/i, /"[^"]*\$[a-zA-Z_]|"\s*\.\s*\$|\$\w+\s*\.\s*"/],
   [/\.cs$/i, /\$@?"[^"]*\{/]
 ];
-var commentLine126 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine127 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation88 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var sqlInjectionRule = {
   id: "sql-injection",
@@ -35251,7 +35370,7 @@ function findBuiltSql(patch, patterns3) {
     if (startsHunk) {
       pendingCall = void 0;
     }
-    if (commentLine126.test(content)) {
+    if (commentLine127.test(content)) {
       continue;
     }
     const call = sqlCall.exec(content) ?? sqlVariable.exec(content);
@@ -35484,6 +35603,7 @@ var defaultRules = [
   longLivedSignedUrlRule,
   mutablePendingIntentRule,
   supabaseMissingRlsRule,
+  defaultCredentialsRule,
   sqlInjectionRule,
   insecureWebConfigRule,
   weakCryptoRule,
@@ -35878,9 +35998,9 @@ async function resolveConfig(raw, source2, read, path2) {
 }
 async function resolveObject(raw, source2, read, chain, extendedPaths) {
   const object2 = parseYaml(raw, source2);
-  const { extends: target, ...settings31 } = object2;
+  const { extends: target, ...settings32 } = object2;
   if (target === void 0) {
-    return settings31;
+    return settings32;
   }
   if (typeof target !== "string") {
     throw new Error(`Invalid Prism Review configuration in ${source2}: extends must be a string.`);
@@ -35903,7 +36023,7 @@ async function resolveObject(raw, source2, read, chain, extendedPaths) {
     extendedPaths.push(parsed.path);
   }
   const base = await resolveObject(parent.raw, parent.source, read, [...chain, key2], extendedPaths);
-  return merge2(base, settings31);
+  return merge2(base, settings32);
 }
 function parseYaml(raw, source2) {
   let parsed;
@@ -36114,6 +36234,7 @@ var ruleAreas = {
   "long-lived-signed-url": "secrets",
   "mutable-pending-intent": "code",
   "supabase-missing-rls": "code",
+  "default-credentials": "secrets",
   "disabled-security-check": "code",
   "hidden-unicode": "code",
   "blanket-suppression": "code",
@@ -36314,6 +36435,7 @@ var ruleQuestions = {
   "long-lived-signed-url": "Could this link be signed for minutes, each time a user asks for it?",
   "mutable-pending-intent": "Can this PendingIntent be immutable, or its Intent name the component it goes to?",
   "supabase-missing-rls": "Does this table have row level security and a policy for each role that may use it?",
+  "default-credentials": "Does each deployment get its own random password from a secret store?",
   "disabled-security-check": "Is turning off each security check intended, and limited to where it is needed?",
   "hidden-unicode": "Do the lines with hidden characters do what they appear to do?",
   "blanket-suppression": "Can the blanket suppressions name the rules they skip?",
@@ -36483,6 +36605,7 @@ var ruleSections = {
   "long-lived-signed-url": "Long-Lived Signed URLs",
   "mutable-pending-intent": "Mutable PendingIntents",
   "supabase-missing-rls": "Supabase Tables Without Row Level Security",
+  "default-credentials": "Default Passwords",
   "sql-injection": "SQL Injection",
   "insecure-web-config": "Insecure Web Configuration",
   "weak-crypto": "Weak Cryptography",
