@@ -163,6 +163,7 @@ export const ruleAreas: Readonly<Record<string, Area>> = {
   "supabase-missing-rls": "code",
   "default-credentials": "secrets",
   "database-api-no-auth": "infrastructure",
+  "open-package-registry": "supply-chain",
   "disabled-security-check": "code",
   "hidden-unicode": "code",
   "blanket-suppression": "code",
