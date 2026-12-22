@@ -2,6 +2,12 @@
 
 All notable changes to Prism Review are documented in this file.
 
+## 0.186.0 - 2026-12-22
+
+### Added
+
+- `eks-wildcard-trust` rule: flags AWS roles trusted through an EKS cluster's OIDC provider, IAM roles for service accounts, that any pod can assume, since Kubernetes gives every pod a token for its service account: trust policies that check only the `:aud` condition, a `:sub` of `system:serviceaccount:*` or `*:*`, and `namespace_service_accounts = ["*:*"]` in the Terraform module, and warns when a wildcard covers one namespace. It reads JSON, Terraform, CloudFormation, and the CDK. Named service accounts, CI providers, which `ci-oidc-trust` reads, examples, and tests are skipped. On 3,927 files from GitHub's code search it reports 121 in 88 repositories, 84 of them high.
+
 ## 0.185.0 - 2026-12-22
 
 ### Added
