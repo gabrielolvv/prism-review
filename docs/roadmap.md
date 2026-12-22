@@ -207,6 +207,7 @@ This roadmap is intentionally staged so the project grows like a real developer 
 - Supabase tables without row level security and views without `security_invoker` (0.182.0).
 - Services deployed with their default passwords, such as Grafana's `admin` and MinIO's `minioadmin` (0.183.0).
 - Hasura, PostgREST, mongo-express, pgweb, and phpMyAdmin deployed without a login (0.184.0).
+- Self-hosted Docker, npm, Python, and Helm registries that let anyone publish (0.185.0).
 
 ## Later
 
