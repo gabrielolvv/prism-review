@@ -120,6 +120,7 @@ import { privilegedPodSecurityRule } from "./privileged-pod-security.js";
 import { passwordlessSudoRule } from "./passwordless-sudo.js";
 import { defaultSnmpCommunityRule } from "./default-snmp-community.js";
 import { assertAccessCheckRule } from "./assert-access-check.js";
+import { insecureGitSourceRule } from "./insecure-git-source.js";
 import { dependencyRiskRule } from "./dependency-risk.js";
 import { destructiveMigrationRule } from "./destructive-migration.js";
 import { disabledSecurityCheckRule } from "./disabled-security-check.js";
@@ -283,6 +284,7 @@ export const defaultRules: Rule[] = [
   passwordlessSudoRule,
   defaultSnmpCommunityRule,
   assertAccessCheckRule,
+  insecureGitSourceRule,
   sqlInjectionRule,
   insecureWebConfigRule,
   weakCryptoRule,

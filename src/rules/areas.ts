@@ -157,6 +157,7 @@ export const ruleAreas: Readonly<Record<string, Area>> = {
   "passwordless-sudo": "infrastructure",
   "default-snmp-community": "infrastructure",
   "assert-access-check": "code",
+  "insecure-git-source": "supply-chain",
   "disabled-security-check": "code",
   "hidden-unicode": "code",
   "blanket-suppression": "code",
