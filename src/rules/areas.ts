@@ -160,6 +160,7 @@ export const ruleAreas: Readonly<Record<string, Area>> = {
   "insecure-git-source": "supply-chain",
   "long-lived-signed-url": "secrets",
   "mutable-pending-intent": "code",
+  "supabase-missing-rls": "code",
   "disabled-security-check": "code",
   "hidden-unicode": "code",
   "blanket-suppression": "code",

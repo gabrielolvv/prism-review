@@ -1176,6 +1176,12 @@ import {
   testMutablePendingIntentSkipsTestsAndCanBeDisabled
 } from "./unit/mutable-pending-intent.test.js";
 import {
+  testSupabaseMissingRlsReadsEachForm,
+  testSupabaseMissingRlsReportsOneFindingPerFile,
+  testSupabaseMissingRlsSkipsProtectedObjects,
+  testSupabaseMissingRlsSkipsOtherProjectsAndCanBeDisabled
+} from "./unit/supabase-missing-rls.test.js";
+import {
   testConfigChangeReportsExtendedFiles,
   testParseExtendsReadsBothForms,
   testResolveConfigLimitsTheDepth,
@@ -2008,6 +2014,10 @@ const tests: Array<[string, Test]> = [
   ["mutable-pending-intent reads each form", testMutablePendingIntentReadsEachForm],
   ["mutable-pending-intent skips explicit and immutable intents", testMutablePendingIntentSkipsExplicitAndImmutableIntents],
   ["mutable-pending-intent skips tests and can be disabled", testMutablePendingIntentSkipsTestsAndCanBeDisabled],
+  ["supabase-missing-rls reports one finding per file", testSupabaseMissingRlsReportsOneFindingPerFile],
+  ["supabase-missing-rls reads each form", testSupabaseMissingRlsReadsEachForm],
+  ["supabase-missing-rls skips protected objects", testSupabaseMissingRlsSkipsProtectedObjects],
+  ["supabase-missing-rls skips other projects and can be disabled", testSupabaseMissingRlsSkipsOtherProjectsAndCanBeDisabled],
   ["text output lists findings by severity", testRenderTextListsFindingsBySeverity],
   ["text output shows info findings when asked", testRenderTextShowsInfoFindingsWhenAsked],
   ["text output is colored only when asked", testRenderTextColorsOnlyWhenAsked],
