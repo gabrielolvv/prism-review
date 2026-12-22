@@ -36535,8 +36535,8 @@ function changedLines(file) {
 }
 
 // src/analysis/finding.ts
-function countBySeverity(findings, severity) {
-  return findings.filter((finding2) => finding2.severity === severity).length;
+function countBySeverity(findings2, severity) {
+  return findings2.filter((finding2) => finding2.severity === severity).length;
 }
 
 // src/rules/ids.ts
@@ -36669,6 +36669,7 @@ var ruleIds = [
   "passwordless-sudo",
   "default-snmp-community",
   "assert-access-check",
+  "insecure-git-source",
   "sql-injection",
   "insecure-web-config",
   "weak-crypto",
@@ -37181,6 +37182,9 @@ var prismConfigSchema = object({
       enabled: boolean2().default(true)
     }).prefault({}),
     assertAccessCheck: object({
+      enabled: boolean2().default(true)
+    }).prefault({}),
+    insecureGitSource: object({
       enabled: boolean2().default(true)
     }).prefault({}),
     plaintextCredentials: object({
@@ -47883,7 +47887,7 @@ var mcpServerConfigRule = {
       const lineNumbers = found.map(({ line }) => line);
       const { text } = describeLines(lineNumbers);
       const kinds3 = new Set(found.map(({ kind }) => kind));
-      const phrases14 = [
+      const phrases15 = [
         ...kinds3.has("secret") ? [`writes ${named(found, "secret")} in plain text, so the token is committed to the repository, where anyone who can read it, a fork, or its history can use it`] : [],
         ...kinds3.has("unpinned") ? [`starts ${named(found, "unpinned")} without a fixed version, so every start runs whatever was published last, with the tokens, files, and tools the server is given`] : [],
         ...kinds3.has("http") ? [`reaches ${named(found, "http")} over plain HTTP, so anyone on the network can read the requests and change the tool results the model acts on`] : []
@@ -47896,7 +47900,7 @@ var mcpServerConfigRule = {
           file: file.path,
           line: lineNumbers[0],
           lines: lineNumbers,
-          message: `In ${text.charAt(0).toLowerCase()}${text.slice(1)}, the MCP configuration ${listOf(phrases14)}.`,
+          message: `In ${text.charAt(0).toLowerCase()}${text.slice(1)}, the MCP configuration ${listOf(phrases15)}.`,
           recommendation: "Read tokens from the environment or the client's prompts, such as `${env:GITHUB_TOKEN}` or VS Code's `${input:github-token}`, and rotate any token that was committed. Pin server packages and images to a version or digest, such as `@modelcontextprotocol/server-github@2025.4.8` or `image@sha256:...`, and reach remote servers over HTTPS."
         }
       ];
@@ -50628,7 +50632,7 @@ var workflowAllSecretsRule = {
       const lineNumbers = found.map(({ line }) => line);
       const { text } = describeLines(lineNumbers);
       const high3 = found.some((entry3) => entry3.dumped);
-      const phrases14 = [
+      const phrases15 = [
         ...found.some(({ kind }) => kind === "all") ? ["passes every secret at once with `toJSON(secrets)`"] : [],
         ...found.some(({ kind }) => kind === "dynamic") ? ["reads `secrets[...]` with a computed name, which makes GitHub send every secret to the runner"] : []
       ];
@@ -50640,7 +50644,7 @@ var workflowAllSecretsRule = {
           file: file.path,
           line: lineNumbers[0],
           lines: lineNumbers,
-          message: `In ${text.charAt(0).toLowerCase()}${text.slice(1)}, the workflow ${listOf(phrases14)}. Any action or script that runs there can read all of the repository's and organization's secrets, not just the ones the step needs${high3 ? ", and this step writes them to a file or the log, where GitHub's masking of single values can miss them" : ""}.`,
+          message: `In ${text.charAt(0).toLowerCase()}${text.slice(1)}, the workflow ${listOf(phrases15)}. Any action or script that runs there can read all of the repository's and organization's secrets, not just the ones the step needs${high3 ? ", and this step writes them to a file or the log, where GitHub's masking of single values can miss them" : ""}.`,
           recommendation: "Pass each secret the step needs by name, such as `env: NPM_TOKEN: ${{ secrets.NPM_TOKEN }}`, and pick secrets for a matrix or input with a fixed mapping or an environment per target instead of `secrets[...]`."
         }
       ];
@@ -51989,6 +51993,90 @@ var assertAccessCheckRule = {
   }
 };
 
+// src/rules/insecure-git-source.ts
+var commandFile3 = /\.(?:sh|bash|zsh|ps1|ya?ml|mk|cmake|nix|bat|cmd)$|(?:^|\/)(?:Dockerfile[^/]*|Containerfile[^/]*|[^/]*\.dockerfile|Makefile|GNUmakefile|Jenkinsfile|Vagrantfile|entrypoint[^/]*)$/i;
+var ciOrTestSetup39 = /(?:^|[\/_.-])(?:e2e|integ\w*|tests?|testdata|fixtures?|examples?|samples?|demos?)(?:[\/_.-]|$)|(?:^|\/)(?:hack|docs?)\//i;
+var commentLine110 = /^\s*(?:#|\/\/|;|REM\b|::)/i;
+var gitCommand = /\bgit\s+(?:clone|fetch|pull|submodule\s+add|remote\s+(?:add|set-url))\b[^\n]{0,200}?\s["']?((?:http|git):\/\/[^\s"'`;)]+)/;
+var submoduleUrl = /^\s*url\s*=\s*((?:http|git):\/\/\S+)/;
+var dependencies = [
+  // npm's `"name": "git://..."` and `"git+http://..."`, but not the `repository` field's `url`.
+  { file: /(?:^|\/)package\.json$/i, pattern: /^\s*"(?!url"|homepage"|bugs")[^"]+"\s*:\s*"((?:git\+)?(?:http|git):\/\/[^"]+)"/ },
+  // Bundler's `git: "git://..."` and `:git => "http://..."`.
+  { file: /(?:^|\/)(?:Gemfile|[^/]*\.gemspec)$/i, pattern: /(?:\bgit:|:git\s*=>)\s*["']((?:http|git):\/\/[^"']+)["']/ },
+  // Cargo's `git = "git://..."`.
+  { file: /(?:^|\/)Cargo\.toml$/i, pattern: /\bgit\s*=\s*"((?:http|git):\/\/[^"]+)"/ },
+  // Terraform's `source = "git::http://..."`.
+  { file: /\.(?:tf|hcl)$/i, pattern: /\bsource\s*=\s*"git::((?:http|git):\/\/[^"]+)"/ }
+];
+var localHost5 = /^(?:git\+)?(?:http|git):\/\/(?:[^@/\s]*@)?(?:localhost|127\.\d+\.\d+\.\d+|\[::1\]|0\.0\.0\.0|host\.docker\.internal|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+|[\w-]+|[\w.-]+\.(?:local|localhost|internal|lan|test|example|svc|cluster\.local))(?:[:/]|$)|^(?:git\+)?(?:http|git):\/\/(?:[^@/\s]*@)?[$%{<]/i;
+function findings(path5, lines) {
+  const found = [];
+  const submodules = /(?:^|\/)\.gitmodules$/.test(path5);
+  const dependency = dependencies.find(({ file }) => file.test(path5));
+  for (const { line, content, added } of lines) {
+    if (!added || commentLine110.test(content)) {
+      continue;
+    }
+    let match2;
+    if (submodules) {
+      const url = submoduleUrl.exec(content)?.[1];
+      match2 = url === void 0 ? void 0 : { kind: "submodule", url };
+    } else if (dependency !== void 0) {
+      const url = dependency.pattern.exec(content)?.[1];
+      match2 = url === void 0 ? void 0 : { kind: "dependency", url };
+    } else if (commandFile3.test(path5)) {
+      const url = gitCommand.exec(content)?.[1];
+      match2 = url === void 0 ? void 0 : { kind: "command", url };
+    }
+    if (match2 !== void 0 && !localHost5.test(match2.url)) {
+      found.push({ line, ...match2 });
+    }
+  }
+  return found;
+}
+var phrases14 = {
+  command: "fetches code with Git",
+  submodule: "adds a Git submodule",
+  dependency: "installs a Git dependency"
+};
+var insecureGitSourceRule = {
+  id: "insecure-git-source",
+  description: "Flags code fetched over Git without encryption: `git clone`, `fetch`, `pull`, and `submodule add` with `http://` or `git://` URLs in scripts, Dockerfiles, and CI, submodules in `.gitmodules`, and Git dependencies in `package.json`, Gemfiles, `Cargo.toml`, and Terraform module sources.",
+  run({ files, config: config3 }) {
+    if (!config3.rules.insecureGitSource.enabled) {
+      return [];
+    }
+    const testGlobs = config3.rules.missingTests.testGlobs;
+    return files.flatMap((file) => {
+      if (file.patch === void 0 || ciOrTestSetup39.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob2) => minimatch(file.path, glob2))) {
+        return [];
+      }
+      const found = findings(file.path, patchLines(file.patch));
+      if (found.length === 0) {
+        return [];
+      }
+      const lineNumbers = [...new Set(found.map(({ line }) => line))].sort((left, right) => left - right);
+      const { text } = describeLines(lineNumbers);
+      const kinds3 = Object.keys(phrases14).filter((kind) => found.some((entry3) => entry3.kind === kind));
+      const schemes = [...new Set(found.map(({ url }) => `\`${/^(?:git\+)?(\w+):/.exec(url)?.[1] ?? "http"}://\``))];
+      const pinned = kinds3.every((kind) => kind === "submodule");
+      return [
+        {
+          ruleId: "insecure-git-source",
+          title: "Code fetched over unencrypted Git",
+          severity: pinned ? "warning" : "high",
+          file: file.path,
+          line: lineNumbers[0],
+          lines: lineNumbers,
+          message: `In ${text.charAt(0).toLowerCase()}${text.slice(1)}, the change ${listOf(kinds3.map((kind) => phrases14[kind]))} over ${listOf(schemes)}, which neither encrypts the connection nor proves who the server is. ${pinned ? "Git still checks the pinned commit by its hash, but anyone on the network path can read the code and block or stall the update" : "Anyone on the network path, such as a shared Wi-Fi, a compromised router, or a hostile mirror, can hand back different code, which then runs in your build or app"}.`,
+          recommendation: 'Use `https://` or `ssh://` URLs, such as `https://github.com/owner/repo.git`. For dependencies, pin a commit or tag as well. To catch old URLs everywhere, set `git config --global url."https://".insteadOf git://`.'
+        }
+      ];
+    });
+  }
+};
+
 // src/rules/dependency-risk.ts
 var ecosystemHints = [
   [/package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock/, "Node.js"],
@@ -52056,7 +52144,7 @@ var migrationName = /(?:^|\/)versions\/[^/]+$|(?:^|\/)[Vv]?\d[^/]*$/;
 var rollbackFile = /(?:^|[._/-])down\.sql$|(?:^|\/)U\d[^/]*__[^/]*\.sql$/i;
 var rollbackStart = /^\s*(?:def\s+(?:self\.)?down(?:grade)?\b|(?:(?:public|protected|private|internal|override|static|async|export|function|void)\s+)*[Dd]own\s*\(|(?:module\.)?exports\.down\s*=|down\s*:\s*(?:async\s*)?(?:function\b|\()|func\s+(?:[Dd]own\w*|\w*Down\w*)\s*\()|^\s*--\s*(?:\+(?:goose|migrate)\s+down|migrate:down)\b/i;
 var forwardStart = /^\s*(?:def\s+(?:self\.)?(?:up(?:grade)?|change)\b|(?:(?:public|protected|private|internal|override|static|async|export|function|void)\s+)*[Uu]p\s*\(|(?:module\.)?exports\.up\s*=|up\s*:\s*(?:async\s*)?(?:function\b|\()|func\s+(?:[Uu]p\w*|\w*Up\w*)\s*\()|^\s*--\s*(?:\+(?:goose|migrate)\s+up|migrate:up)\b/i;
-var commentLine110 = /^\s*(?:--|#|\/\/|\/\*|\*)/;
+var commentLine111 = /^\s*(?:--|#|\/\/|\/\*|\*)/;
 var operationDefinition = /^\s*(?:class|def|module|raise|throw)\s/;
 var definition3 = /^(\s*)(?:(?:public|protected|private|internal|override|static|async|export|void)\s+)*(?:def\s+(?:self\.)?|function\s+|func\s+(?:\([^)]*\)\s*)?)(\w+)/;
 var destructiveMigrationRule = {
@@ -52114,7 +52202,7 @@ function findChanges(path5, patch) {
     if (sql) {
       ({ code: code4, inBlockComment } = stripSqlComments(content, inBlockComment));
     }
-    if (!added || rollbackIndent !== void 0 || commentLine110.test(code4) || operationDefinition.test(code4)) {
+    if (!added || rollbackIndent !== void 0 || commentLine111.test(code4) || operationDefinition.test(code4)) {
       continue;
     }
     for (const { kind, pattern } of kinds) {
@@ -52211,7 +52299,7 @@ var csrf = {
   ]
 };
 var checks = [tls, token, csrf];
-var commentLine111 = /^\s*(?:#|\/\/|\/\*|\*)/;
+var commentLine112 = /^\s*(?:#|\/\/|\/\*|\*)/;
 var importLine2 = /^\s*(?:from\s+[\w.]+\s+import|import)\b/;
 var definitionLine3 = /^\s*(?:func\s|(?:(?:public|protected|private|internal|abstract|final|static|sealed|open|data)\s+)*(?:class|interface|enum|record|object)\s+\w)/;
 var documentation77 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
@@ -52228,7 +52316,7 @@ var disabledSecurityCheckRule = {
         return [];
       }
       const found = addedLines(file.patch).flatMap(
-        ({ line, content }) => commentLine111.test(content) || importLine2.test(content) || definitionLine3.test(content) ? [] : checksIn(content).map((check) => ({ line, check }))
+        ({ line, content }) => commentLine112.test(content) || importLine2.test(content) || definitionLine3.test(content) ? [] : checksIn(content).map((check) => ({ line, check }))
       );
       if (found.length === 0) {
         return [];
@@ -52839,9 +52927,9 @@ function dependencyChanges(files) {
     return changes;
   });
 }
-function byName(dependencies, ecosystem) {
+function byName(dependencies2, ecosystem) {
   const map = /* @__PURE__ */ new Map();
-  for (const dependency of dependencies) {
+  for (const dependency of dependencies2) {
     const key3 = normalizePackageName(dependency.name, ecosystem);
     if (!map.has(key3)) {
       map.set(key3, dependency);
@@ -54024,7 +54112,7 @@ var kinds2 = [
 var capabilityKind = kinds2[1];
 var capabilityItem = /^\s*-\s*["']?(?:CAP_)?(?:ALL|SYS_ADMIN)["']?\s*(?:#.*)?$/;
 var mappingKey = /^\s*([\w-]+)\s*:\s*(?:#.*)?$/;
-var commentLine112 = /^\s*#/;
+var commentLine113 = /^\s*#/;
 var documentation78 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var privilegedContainerRule = {
   id: "privileged-container",
@@ -54068,7 +54156,7 @@ function findSettings2(patch) {
     if (startsHunk) {
       listKey2 = "";
     }
-    if (commentLine112.test(content)) {
+    if (commentLine113.test(content)) {
       continue;
     }
     const key3 = mappingKey.exec(content)?.[1];
@@ -54102,7 +54190,7 @@ var labels20 = {
 };
 var dockerfile = /(?:^|\/)(?:(?:Dockerfile|Containerfile)(?:\.[\w.-]{1,100})?|[\w.-]{1,100}\.(?:dockerfile|containerfile))$/i;
 var instruction = /^\s*([A-Za-z]{2,11})\s+(.*)$/;
-var commentLine113 = /^\s*#/;
+var commentLine114 = /^\s*#/;
 var secretWords3 = /* @__PURE__ */ new Set(["password", "passwd", "secret", "token", "apikey", "credential", "credentials"]);
 var secretPairs3 = [
   ["api", "key"],
@@ -54178,7 +54266,7 @@ function readInstructions(patch) {
     if (startsHunk) {
       current = void 0;
     }
-    if (commentLine113.test(content)) {
+    if (commentLine114.test(content)) {
       continue;
     }
     const continues = /\\\s*$/.test(content);
@@ -54268,7 +54356,7 @@ var settings29 = [
   }
 ];
 var allowsEverything = settings29[0];
-var commentLine114 = /^\s*(?:#|\/\/)/;
+var commentLine115 = /^\s*(?:#|\/\/)/;
 var effect2 = /\b[Ee]ffect["']?\s*[=:]\s*["']?(Allow|Deny)\b/;
 var statementReach = 15;
 var insecureInfrastructureRule = {
@@ -54309,7 +54397,7 @@ var insecureInfrastructureRule = {
 function findSettings3(lines, terraform2) {
   const found = [];
   for (const [index, { line, content, added }] of lines.entries()) {
-    if (!added || commentLine114.test(content)) {
+    if (!added || commentLine115.test(content)) {
       continue;
     }
     for (const setting of settings29) {
@@ -54368,7 +54456,7 @@ var wildcard = /^["']?\*["']?$/;
 var clusterAdmin2 = /^\s*name\s*:\s*["']?cluster-admin["']?\s*(?:#.*)?$/;
 var everyone = /^\s*(?:-\s+)?name\s*:\s*["']?system:(?:anonymous|unauthenticated|authenticated)["']?\s*(?:#.*)?$/;
 var escalationVerbs = /* @__PURE__ */ new Set(["escalate", "bind", "impersonate"]);
-var commentLine115 = /^\s*#/;
+var commentLine116 = /^\s*#/;
 var kubernetesRbacRule = {
   id: "kubernetes-rbac",
   description: "Flags Kubernetes RBAC that binds cluster-admin, grants roles to everyone, or allows every verb or resource.",
@@ -54417,7 +54505,7 @@ function findGrants(patch) {
     if (startsHunk) {
       key3 = void 0;
     }
-    if (commentLine115.test(content) || content.trim() === "") {
+    if (commentLine116.test(content) || content.trim() === "") {
       continue;
     }
     const indent = content.length - content.trimStart().length;
@@ -54472,7 +54560,7 @@ var dockerChmod = /--chmod=([0-7]{1,4}|[ugoa+=,\-rwxXst]{1,50})(?=\s|$)/g;
 var chmodCall = /\b(?:chmod|Chmod|chmodSync|lchmod|fchmod)\s*\(\s*[^,()]{1,300},\s*(0o?[0-7]{3,4})\b/g;
 var shellUmask = /(?:^|[\s;&|(])umask\s+(0{0,4}[0-7]{1,4})(?=\s|$|[;&|)])/g;
 var umaskCall = /\b(?:umask|Umask)\s*\(\s*(0o?[0-7]{0,4}|0)\s*\)/g;
-var commentLine116 = /^\s*(?:#|\/\/|\*|REM\b|::)/i;
+var commentLine117 = /^\s*(?:#|\/\/|\*|REM\b|::)/i;
 var documentation80 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var filePermissionsRule = {
   id: "file-permissions",
@@ -54487,7 +54575,7 @@ var filePermissionsRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine116.test(content) ? kindsIn(content).map((kind) => ({ line, kind })) : []
+        ({ line, content, added }) => added && !commentLine117.test(content) ? kindsIn(content).map((kind) => ({ line, kind })) : []
       );
       if (found.length === 0) {
         return [];
@@ -54583,7 +54671,7 @@ var weakHash = /\bhashlib\.(?:md5|sha1)\s*\(|\bhashlib\.new\(\s*["'](?:md5|sha1)
 var brokenCipher = /\bcreateCipher(?:iv)?\(\s*["'](?:des|des-ede3?|des3|rc4|rc2|bf|blowfish)(?:-[\w-]{1,20})?["']|\bCipher\.getInstance\(\s*"(?:DES|DESede|TripleDES|RC4|ARCFOUR|RC2|Blowfish)\b|\b(?:DES|DES3|ARC4|ARC2|Blowfish)\.new\(|\b(?:des\.New(?:TripleDES)?Cipher|rc4\.NewCipher)\(|\b(?:DES|TripleDES|RC2)\.Create\(/;
 var ecbMode = /\bMODE_ECB\b|(?<!RSA)\/ECB\/|\bcreateCipher(?:iv)?\(\s*["'][\w-]{1,30}-ecb["']|\bCipher\.getInstance\(\s*"AES"\s*\)|\bCipherMode\.ECB\b|\bmodes\.ECB\(/;
 var weakRandom = /\bMath\.random\(\)|\brandom\.(?:random|randint|randrange|choice|choices|sample|getrandbits)\(|\brand\(\)|\bmt_rand\(/;
-var commentLine117 = /^\s*(?:#|\/\/|\*|--)/;
+var commentLine118 = /^\s*(?:#|\/\/|\*|--)/;
 var minified = /\.min\.(?:js|mjs|cjs)$/i;
 var maxLineLength72 = 500;
 var documentation81 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
@@ -54600,7 +54688,7 @@ var weakCryptoRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine117.test(content) && content.length <= maxLineLength72 ? kindsIn2(content).map((kind) => ({ line, kind })) : []
+        ({ line, content, added }) => added && !commentLine118.test(content) && content.length <= maxLineLength72 ? kindsIn2(content).map((kind) => ({ line, kind })) : []
       );
       if (found.length === 0) {
         return [];
@@ -54659,7 +54747,7 @@ var settings30 = [
   // Nokogiri and libxml-ruby.
   /\bconfig\.(?:noent|dtdload)\b|\b(?:ParseOptions|Options)::(?:NOENT|DTDLOAD)\b/
 ];
-var commentLine118 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine119 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation82 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var xmlExternalEntitiesRule = {
   id: "xml-external-entities",
@@ -54674,7 +54762,7 @@ var xmlExternalEntitiesRule = {
         return [];
       }
       const lines = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine118.test(content) && settings30.some((pattern) => pattern.test(content)) ? [line] : []
+        ({ line, content, added }) => added && !commentLine119.test(content) && settings30.some((pattern) => pattern.test(content)) ? [line] : []
       );
       if (lines.length === 0) {
         return [];
@@ -54723,7 +54811,7 @@ var patterns = [
 var digest = /\bcreate(?:Hash|Hmac)\b|\bhmac\b|\.digest\s*\(/i;
 var allFields = /^\s*fields\s*=\s*["']__all__["']/;
 var filterSet = /\bFilterSet\b|(?:^|\/)filters?\.py$/;
-var commentLine119 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine120 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation83 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var massAssignmentRule = {
   id: "mass-assignment",
@@ -54740,7 +54828,7 @@ var massAssignmentRule = {
       const lines = patchLines(file.patch);
       const filters = filterSet.test(file.path) || lines.some(({ content }) => filterSet.test(content));
       const found = lines.flatMap(({ line, content, added }) => {
-        if (!added || commentLine119.test(content)) {
+        if (!added || commentLine120.test(content)) {
           return [];
         }
         const kinds3 = patterns.filter(([kind, pattern]) => pattern.test(content) && !(kind === "whole-request" && digest.test(content))).map(([kind]) => kind);
@@ -54996,7 +55084,7 @@ var languages8 = [
     )
   }
 ];
-var commentLine120 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine121 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation84 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var minified2 = /\.min\.(?:js|mjs|cjs)$/i;
 var maxLineLength73 = 1e3;
@@ -55014,7 +55102,7 @@ var redosRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(({ line, content, added }) => {
-        if (!added || commentLine120.test(content) || content.length > maxLineLength73) {
+        if (!added || commentLine121.test(content) || content.length > maxLineLength73) {
           return [];
         }
         const group = language.find(content).map(({ pattern, raw }) => ambiguousGroup(raw ? pattern : unescapeString(pattern))).find((match2) => match2 !== void 0);
@@ -55067,7 +55155,7 @@ var patterns2 = [
   // `iex (iwr ...)`, `iex ((New-Object Net.WebClient).DownloadString(...))`
   new RegExp(String.raw`\b(?:iex|Invoke-Expression)\s*\(+\s*(?:New-Object\b[^)]{0,200}\)\.)?${downloader}\b`, "i")
 ];
-var commentLine121 = /^\s*(?:#|\/\/|REM\b|::)/i;
+var commentLine122 = /^\s*(?:#|\/\/|REM\b|::)/i;
 var documentation85 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var firstUrl2 = /\b(https?):\/\/([^\s"'|)/:\\]+)/i;
 var remoteScriptRule = {
@@ -55131,7 +55219,7 @@ function commands3(patch) {
     if (startsHunk) {
       flush();
     }
-    if (commentLine121.test(content)) {
+    if (commentLine122.test(content)) {
       continue;
     }
     const continues = /\\\s*$/.test(content);
@@ -55885,7 +55973,7 @@ var languageStrings = [
   [/\.php$/i, /"[^"]*\$[a-zA-Z_]|"\s*\.\s*\$|\$\w+\s*\.\s*"/],
   [/\.cs$/i, /\$@?"[^"]*\{/]
 ];
-var commentLine122 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine123 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation88 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var sqlInjectionRule = {
   id: "sql-injection",
@@ -55927,7 +56015,7 @@ function findBuiltSql(patch, patterns3) {
     if (startsHunk) {
       pendingCall = void 0;
     }
-    if (commentLine122.test(content)) {
+    if (commentLine123.test(content)) {
       continue;
     }
     const call = sqlCall.exec(content) ?? sqlVariable.exec(content);
@@ -56156,6 +56244,7 @@ var defaultRules = [
   passwordlessSudoRule,
   defaultSnmpCommunityRule,
   assertAccessCheckRule,
+  insecureGitSourceRule,
   sqlInjectionRule,
   insecureWebConfigRule,
   weakCryptoRule,
@@ -56202,11 +56291,11 @@ var marker = /prism-review-ignore\s+([\w-]+(?:\s*,\s*[\w-]+)*)\s*(?:--|:)(.*)$/;
 var closer = /(?:\*\/|-->|%>|#>)\s*$/;
 var maxReasonLength = 200;
 var standalone = /^\s*(?:#|\/\/|\/\*+|--|<!--|;|%|<%#|\{\/\*|'|REM\b)?\s*prism-review-ignore\b/i;
-function applySuppressions(files, findings, protectedRules) {
+function applySuppressions(files, findings2, protectedRules) {
   const markers = findMarkers2(files);
   const kept = [];
   const suppressed = [];
-  for (const finding2 of findings) {
+  for (const finding2 of findings2) {
     const reason = protectedRules.has(finding2.ruleId) ? void 0 : reasonFor(finding2, markers);
     if (reason === void 0) {
       kept.push(finding2);
@@ -56279,11 +56368,11 @@ function analyzePullRequest(files, config3, options = {}) {
     })
   ).flatMap((finding2) => applySeverityOverride(finding2, config3, pathOverrides)).sort((left, right) => compareSeverity(left.severity, right.severity));
   const protectedRules = new Set(rules.filter((rule) => rule.seesIgnoredFiles).map((rule) => rule.id));
-  const { kept: findings, suppressed } = applySuppressions(files, all2, protectedRules);
+  const { kept: findings2, suppressed } = applySuppressions(files, all2, protectedRules);
   return {
-    summary: buildSummary(reviewed3.length, ignoredByConfig.size, generated.size, findings, suppressed.length),
-    riskLevel: calculateRiskLevel(reviewed3, findings, config3),
-    findings,
+    summary: buildSummary(reviewed3.length, ignoredByConfig.size, generated.size, findings2, suppressed.length),
+    riskLevel: calculateRiskLevel(reviewed3, findings2, config3),
+    findings: findings2,
     suppressed,
     ...nonEmpty("dependencyChanges", dependencyChanges(reviewed3))
   };
@@ -56317,22 +56406,22 @@ function applySeverityOverride(finding2, config3, pathOverrides) {
   }
   return override === "off" ? [] : [{ ...finding2, severity: override }];
 }
-function buildSummary(reviewedCount, ignoredCount, generatedCount, findings, suppressedCount) {
+function buildSummary(reviewedCount, ignoredCount, generatedCount, findings2, suppressedCount) {
   const ignored = ignoredCount > 0 ? `, ${ignoredCount} more ignored by ignorePaths` : "";
   const generated = generatedCount > 0 ? `, ${generatedCount} more generated or vendored` : "";
   const reviewed3 = `Reviewed ${reviewedCount} changed file(s)${ignored}${generated}.`;
-  const found = findings.length === 0 ? "No configured risk signals were detected." : `Found ${countBySeverity(findings, "high")} high-risk and ${countBySeverity(findings, "warning")} warning-level signal(s).`;
+  const found = findings2.length === 0 ? "No configured risk signals were detected." : `Found ${countBySeverity(findings2, "high")} high-risk and ${countBySeverity(findings2, "warning")} warning-level signal(s).`;
   const suppressed = suppressedCount > 0 ? ` ${suppressedCount} finding(s) were suppressed inline.` : "";
   return `${reviewed3} ${found}${suppressed}`;
 }
-function calculateRiskLevel(files, findings, config3) {
-  if (findings.some((finding2) => finding2.severity === "high")) {
+function calculateRiskLevel(files, findings2, config3) {
+  if (findings2.some((finding2) => finding2.severity === "high")) {
     return "high";
   }
   const totalChangedLines = files.reduce((total, file) => total + changedLines(file), 0);
   const largeDiff = config3.risk.largeDiff;
   const sizeCounts = config3.severity["large-diff"] !== "off";
-  if (countBySeverity(findings, "warning") >= 2 || sizeCounts && (files.length > largeDiff.maxFiles || totalChangedLines > largeDiff.maxChangedLines)) {
+  if (countBySeverity(findings2, "warning") >= 2 || sizeCounts && (files.length > largeDiff.maxFiles || totalChangedLines > largeDiff.maxChangedLines)) {
     return "medium";
   }
   return "low";
@@ -56657,6 +56746,7 @@ var ruleAreas = {
   "passwordless-sudo": "infrastructure",
   "default-snmp-community": "infrastructure",
   "assert-access-check": "code",
+  "insecure-git-source": "supply-chain",
   "disabled-security-check": "code",
   "hidden-unicode": "code",
   "blanket-suppression": "code",
@@ -56818,6 +56908,7 @@ var ruleQuestions = {
   "passwordless-sudo": "Does this image need sudo at run time, or can the root steps happen while it is built?",
   "default-snmp-community": "Can this agent use SNMPv3, or at least a random read-only community limited to the monitoring hosts?",
   "assert-access-check": "Does this access check still run in production builds, or should it raise an error instead of asserting?",
+  "insecure-git-source": "Can this Git URL use https:// or ssh:// instead?",
   "disabled-security-check": "Is turning off each security check intended, and limited to where it is needed?",
   "hidden-unicode": "Do the lines with hidden characters do what they appear to do?",
   "blanket-suppression": "Can the blanket suppressions name the rules they skip?",
@@ -56837,9 +56928,9 @@ var defaultQuestions = [
   "Are new dependencies necessary and trusted?"
 ];
 var maxQuestions = 8;
-function checklistQuestions(findings, extra = []) {
+function checklistQuestions(findings2, extra = []) {
   const areaIndex = (finding2) => areas.findIndex((area) => area.id === areaOf(finding2.ruleId));
-  const ordered = [...findings].sort(
+  const ordered = [...findings2].sort(
     (left, right) => compareSeverity(left.severity, right.severity) || areaIndex(left) - areaIndex(right)
   );
   const asked = /* @__PURE__ */ new Set();
@@ -56983,6 +57074,7 @@ var ruleSections = {
   "passwordless-sudo": "Passwordless Sudo in Images",
   "default-snmp-community": "Default SNMP Communities",
   "assert-access-check": "Access Checks Written as Asserts",
+  "insecure-git-source": "Unencrypted Git Sources",
   "sql-injection": "SQL Injection",
   "insecure-web-config": "Insecure Web Configuration",
   "weak-crypto": "Weak Cryptography",
@@ -57028,12 +57120,12 @@ function fingerprint(finding2) {
   const hash = (0, import_node_crypto2.createHash)("sha256").update(JSON.stringify([finding2.file ?? "", finding2.title])).digest("hex");
   return `${finding2.ruleId}:${hash.slice(0, 12)}`;
 }
-function renderState(findings) {
-  if (findings.length > maxRecorded) {
+function renderState(findings2) {
+  if (findings2.length > maxRecorded) {
     return `<!-- ${STATE_MARKER} v1 incomplete -->`;
   }
   const byRule = /* @__PURE__ */ new Map();
-  for (const finding2 of findings) {
+  for (const finding2 of findings2) {
     const [ruleId = "", hash = ""] = fingerprint(finding2).split(":");
     if (rulePattern.test(ruleId)) {
       byRule.set(ruleId, [...byRule.get(ruleId) ?? [], hash]);
@@ -57063,10 +57155,10 @@ function readState(body) {
   }
   return counts;
 }
-function compareWithPrevious(findings, previous) {
+function compareWithPrevious(findings2, previous) {
   const remaining = new Map(previous);
   const fresh = /* @__PURE__ */ new Set();
-  for (const finding2 of findings) {
+  for (const finding2 of findings2) {
     const key3 = fingerprint(finding2);
     const count = remaining.get(key3) ?? 0;
     if (count > 0) {
@@ -57092,20 +57184,20 @@ function compareWithPrevious(findings, previous) {
 // src/reporting/render-markdown.ts
 var PRISM_COMMENT_MARKER = "<!-- prism-review-comment -->";
 function renderMarkdown(result, options = { includeLowSeverity: false }) {
-  const findings = options.includeLowSeverity ? result.findings : result.findings.filter((finding2) => finding2.severity !== "info");
+  const findings2 = options.includeLowSeverity ? result.findings : result.findings.filter((finding2) => finding2.severity !== "info");
   const suppressed = renderSuppressed(result.suppressed ?? []);
-  const dependencies = options.dependencyChanges === false ? [] : renderDependencyChanges(result.dependencyChanges ?? []);
+  const dependencies2 = options.dependencyChanges === false ? [] : renderDependencyChanges(result.dependencyChanges ?? []);
   const aiSummary = options.aiSummary === void 0 ? [] : renderAiSummary(options.aiSummary);
-  const comparison = options.previous === void 0 ? void 0 : compareWithPrevious(findings, options.previous);
+  const comparison = options.previous === void 0 ? void 0 : compareWithPrevious(findings2, options.previous);
   const changes = comparison === void 0 ? [] : [renderChanges(comparison), ""];
-  const state = options.recordState ? ["", renderState(findings)] : [];
+  const state = options.recordState ? ["", renderState(findings2)] : [];
   const owners = (finding2) => finding2.file === void 0 || options.ownersOf === void 0 ? [] : options.ownersOf(finding2.file);
   const checklist = [
-    ...checklistQuestions(findings).map((question) => `- ${escapeText(question)}`),
-    ...renderOwnersQuestion(findings.flatMap(owners)),
+    ...checklistQuestions(findings2).map((question) => `- ${escapeText(question)}`),
+    ...renderOwnersQuestion(findings2.flatMap(owners)),
     ...(options.checklist ?? []).map((question) => `- ${escapeText(question)}`)
   ];
-  const budget = maxFindingsLength - [...aiSummary, ...suppressed, ...dependencies, ...changes, ...state, ...checklist].join("\n").length;
+  const budget = maxFindingsLength - [...aiSummary, ...suppressed, ...dependencies2, ...changes, ...state, ...checklist].join("\n").length;
   return [
     PRISM_COMMENT_MARKER,
     "",
@@ -57121,13 +57213,13 @@ function renderMarkdown(result, options = { includeLowSeverity: false }) {
     "### Findings",
     "",
     ...changes,
-    findings.length === 0 ? "No warning or high-risk findings were detected." : renderFindings(
-      findings,
+    findings2.length === 0 ? "No warning or high-risk findings were detected." : renderFindings(
+      findings2,
       budget,
       (finding2) => renderFinding2(finding2, comparison?.isNew(finding2) ?? false, owners(finding2))
     ),
     "",
-    ...dependencies,
+    ...dependencies2,
     ...suppressed,
     "### Suggested Review Checklist",
     "",
@@ -57171,11 +57263,11 @@ function renderChanges({ newCount, noLongerReported }) {
 }
 var maxFindingsLength = 55e3;
 var groupingReserve = 1e3;
-function renderFindings(findings, budget, render) {
-  const grouped = new Set(findings.map((finding2) => areaOf(finding2.ruleId))).size > 1;
+function renderFindings(findings2, budget, render) {
+  const grouped = new Set(findings2.map((finding2) => areaOf(finding2.ruleId))).size > 1;
   const shown2 = [];
   let length = 0;
-  for (const finding2 of findings) {
+  for (const finding2 of findings2) {
     const block = render(finding2);
     if (length + block.length > budget - (grouped ? groupingReserve : 0)) {
       break;
@@ -57183,8 +57275,8 @@ function renderFindings(findings, budget, render) {
     shown2.push({ finding: finding2, block });
     length += block.length + 2;
   }
-  const rendered2 = grouped ? renderGroups(findings, shown2) : shown2.map(({ block }) => block);
-  const hidden = findings.length - shown2.length;
+  const rendered2 = grouped ? renderGroups(findings2, shown2) : shown2.map(({ block }) => block);
+  const hidden = findings2.length - shown2.length;
   if (hidden > 0) {
     rendered2.push(
       `${hidden} more finding(s) are not shown here to keep the comment within GitHub's size limit. Enable annotations or run the CLI to see every finding.`
@@ -57192,23 +57284,23 @@ function renderFindings(findings, budget, render) {
   }
   return rendered2.join("\n\n");
 }
-function renderGroups(findings, shown2) {
+function renderGroups(findings2, shown2) {
   const groups = areas.map((area) => ({
     area,
-    all: findings.filter((finding2) => areaOf(finding2.ruleId) === area.id),
+    all: findings2.filter((finding2) => areaOf(finding2.ruleId) === area.id),
     blocks: shown2.filter(({ finding: finding2 }) => areaOf(finding2.ruleId) === area.id).map(({ block }) => block)
   })).filter((group) => group.all.length > 0).sort((left, right) => compareSeverity(topSeverity(left.all), topSeverity(right.all)));
   const overview = groups.map(({ area, all: all2 }) => `${area.title} (${all2.length})`).join(", ");
   return [
-    `${findings.length} findings in ${groups.length} areas: ${overview}.`,
+    `${findings2.length} findings in ${groups.length} areas: ${overview}.`,
     ...groups.filter((group) => group.blocks.length > 0).map(({ area, all: all2, blocks }) => {
       const count = blocks.length === all2.length ? `${all2.length}` : `${blocks.length} of ${all2.length} shown`;
       return [`### ${area.title} (${count})`, ...blocks].join("\n\n");
     })
   ];
 }
-function topSeverity(findings) {
-  return findings.map((finding2) => finding2.severity).sort(compareSeverity)[0] ?? "info";
+function topSeverity(findings2) {
+  return findings2.map((finding2) => finding2.severity).sort(compareSeverity)[0] ?? "info";
 }
 var maxDependencyRows = 30;
 var maxDependencyLength = 8e3;
@@ -57326,8 +57418,8 @@ function showHiddenCharacters(value) {
 
 // src/github/line-comments.ts
 var markerPattern = new RegExp(`^<!-- ${LINE_COMMENT_MARKER} ([\\w-]+)( resolved)? -->`);
-function planLineComments(findings, existing, options) {
-  const eligible = findings.filter(
+function planLineComments(findings2, existing, options) {
+  const eligible = findings2.filter(
     (finding2) => finding2.file !== void 0 && finding2.line !== void 0 && (options.includeLowSeverity || finding2.severity !== "info")
   );
   const wanted = eligible.slice(0, options.maxComments);
@@ -57363,9 +57455,9 @@ This finding is no longer reported on the latest commit.`
   }
   return plan;
 }
-async function syncLineComments(client, owner, repo, pullNumber, headSha, findings, options) {
+async function syncLineComments(client, owner, repo, pullNumber, headSha, findings2, options) {
   const existing = await client.paginate(`/repos/${owner}/${repo}/pulls/${pullNumber}/comments`);
-  const plan = planLineComments(findings, existing, options);
+  const plan = planLineComments(findings2, existing, options);
   const result = { created: 0, updated: 0, resolved: 0, rejected: 0, skipped: plan.skipped };
   for (const comment of plan.create) {
     try {
@@ -57660,11 +57752,11 @@ var securityAreas = /* @__PURE__ */ new Set(["secrets", "supply-chain", "infrast
 var docsHome = "https://github.com/gabrielolvv/prism-review/blob/master/docs/configuration.md";
 function renderSarif(result, rules) {
   const located = (finding2) => finding2.file !== void 0;
-  const findings = result.findings.filter(located);
+  const findings2 = result.findings.filter(located);
   const suppressed = (result.suppressed ?? []).filter(located);
-  const results = [...findings.map((finding2) => sarifResult(finding2)), ...suppressed.map((finding2) => sarifResult(finding2, finding2))];
+  const results = [...findings2.map((finding2) => sarifResult(finding2)), ...suppressed.map((finding2) => sarifResult(finding2, finding2))];
   const reported = /* @__PURE__ */ new Map();
-  for (const finding2 of [...findings, ...suppressed]) {
+  for (const finding2 of [...findings2, ...suppressed]) {
     const current = reported.get(finding2.ruleId);
     if (current === void 0 || severityOrder.indexOf(finding2.severity) > severityOrder.indexOf(current)) {
       reported.set(finding2.ruleId, finding2.severity);
@@ -58048,13 +58140,13 @@ async function loadOptional(what, load) {
 function escapeCommand(text) {
   return text.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
 }
-async function publishLineComments(client, owner, repo, pullRequest, findings, options) {
+async function publishLineComments(client, owner, repo, pullRequest, findings2, options) {
   const headSha = pullRequest.head?.sha;
   if (headSha === void 0) {
     console.log("::warning title=Prism Review::The event has no head commit, so no review comments were posted.");
     return;
   }
-  const outcome = await syncLineComments(client, owner, repo, pullRequest.number, headSha, findings, options);
+  const outcome = await syncLineComments(client, owner, repo, pullRequest.number, headSha, findings2, options);
   console.log(
     `Review comments: ${outcome.created} posted, ${outcome.updated} updated, ${outcome.resolved} marked resolved.`
   );
