@@ -161,6 +161,7 @@ export const ruleQuestions: Readonly<Record<string, string>> = {
   "open-package-registry": "Who can publish to this registry, and does every push need a login?",
   "eks-wildcard-trust": "Which service account needs this role, and does the trust policy name only that one?",
   "gcp-workload-identity-trust": "Does the pool provider's attribute condition name your own repositories or organization?",
+  "webview-file-access": "Why does a local page in this WebView need to read other files or origins?",
   "disabled-security-check": "Is turning off each security check intended, and limited to where it is needed?",
   "hidden-unicode": "Do the lines with hidden characters do what they appear to do?",
   "blanket-suppression": "Can the blanket suppressions name the rules they skip?",

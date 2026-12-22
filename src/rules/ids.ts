@@ -138,6 +138,7 @@ export const ruleIds: readonly string[] = [
   "open-package-registry",
   "eks-wildcard-trust",
   "gcp-workload-identity-trust",
+  "webview-file-access",
   "sql-injection",
   "insecure-web-config",
   "weak-crypto",

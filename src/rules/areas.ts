@@ -166,6 +166,7 @@ export const ruleAreas: Readonly<Record<string, Area>> = {
   "open-package-registry": "supply-chain",
   "eks-wildcard-trust": "infrastructure",
   "gcp-workload-identity-trust": "infrastructure",
+  "webview-file-access": "code",
   "disabled-security-check": "code",
   "hidden-unicode": "code",
   "blanket-suppression": "code",

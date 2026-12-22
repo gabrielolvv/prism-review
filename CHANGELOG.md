@@ -2,6 +2,12 @@
 
 All notable changes to Prism Review are documented in this file.
 
+## 0.188.0 - 2026-12-22
+
+### Added
+
+- `webview-file-access` rule: flags WebViews that let pages loaded from `file://` URLs read any website as the signed-in user or the app's other local files, so a downloaded or cached HTML file runs with that access: `setAllowUniversalAccessFromFileURLs(true)` and `setAllowFileAccessFromFileURLs(true)` in Java and Kotlin, the same keys on WKWebView preferences in Swift and Objective-C, the props in React Native and Flutter, and the properties in Xamarin and .NET MAUI. It is high for universal access and a warning for file access alone. Settings passed through from a prop, WebView libraries, copies of Cordova, editor history, benchmarks, vulnerable-by-design apps, examples, and tests are skipped. On 5,674 files from GitHub's code search it reports 3,078 in 2,455 repositories.
+
 ## 0.187.0 - 2026-12-22
 
 ### Added

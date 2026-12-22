@@ -129,6 +129,7 @@ import { databaseApiNoAuthRule } from "./database-api-no-auth.js";
 import { openPackageRegistryRule } from "./open-package-registry.js";
 import { eksWildcardTrustRule } from "./eks-wildcard-trust.js";
 import { gcpWorkloadIdentityTrustRule } from "./gcp-workload-identity-trust.js";
+import { webviewFileAccessRule } from "./webview-file-access.js";
 import { dependencyRiskRule } from "./dependency-risk.js";
 import { destructiveMigrationRule } from "./destructive-migration.js";
 import { disabledSecurityCheckRule } from "./disabled-security-check.js";
@@ -301,6 +302,7 @@ export const defaultRules: Rule[] = [
   openPackageRegistryRule,
   eksWildcardTrustRule,
   gcpWorkloadIdentityTrustRule,
+  webviewFileAccessRule,
   sqlInjectionRule,
   insecureWebConfigRule,
   weakCryptoRule,

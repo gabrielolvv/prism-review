@@ -160,6 +160,7 @@ Use CodeQL or Semgrep to find injection bugs that cross functions and files, and
 - Flags self-hosted Docker, npm, Python, and Helm registries that let anyone publish
 - Flags EKS service account roles that any pod in the cluster or a namespace can assume
 - Flags Google Cloud Workload Identity pools that trust every repository on GitHub, GitLab.com, or HCP Terraform
+- Flags Android, iOS, React Native, and Flutter WebViews that let local pages read other files and origins
 - Flags blanket lint and type check suppressions, such as `/* eslint-disable */`, `@ts-nocheck`, a bare `# noqa`, or `//nolint`
 - Catches tests that a pull request focuses with `.only` or disables with `.skip`, `xit`, `@pytest.mark.skip`, `t.Skip`, `#[ignore]`, and similar markers
 - Flags supply-chain risks: committed credential files, lockfile entries from untrusted sources, dependencies named like popular packages or moved to older or unbounded versions, manifests changed without their lockfile, unpinned third-party actions, scripts and stylesheets loaded from public CDNs without an integrity hash, package managers set to skip signature checks or download over HTTP, and scripts piped from the internet into a shell
@@ -330,7 +331,7 @@ With the [pre-commit](https://pre-commit.com) framework, add the hook to `.pre-c
 ```yaml
 repos:
   - repo: https://github.com/gabrielolvv/prism-review
-    rev: v0.187.0
+    rev: v0.188.0
     hooks:
       - id: prism-review
 ```
@@ -365,7 +366,7 @@ prism-review:
     GIT_DEPTH: 0
   script:
     - git fetch --quiet origin "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
-    - npx --yes @gabrielolvv/prism-review@0.187.0 analyze --base "origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME" --fail-on high
+    - npx --yes @gabrielolvv/prism-review@0.188.0 analyze --base "origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME" --fail-on high
 ```
 
 The review is printed in the job log, and a high-risk finding fails the job. `GIT_DEPTH: 0` fetches the full history, which `--base` needs to find where the branch started. GitHub-only features, such as the pull request comment, CODEOWNERS from the base commit, and annotations, need the GitHub Action.
@@ -590,6 +591,7 @@ flowchart TD
 | `remote-debugger-exposed` | High | Flags remote debuggers reachable over the network: the Java debugger with `-agentlib:jdwp=...,server=y,address=*:5005` or `0.0.0.0`, debugpy and ptvsd listening on `0.0.0.0`, Delve headless with `--listen=:2345`, Ruby's `rdbg` and `rdebug-ide` on `0.0.0.0`, and Xdebug's `discover_client_host` or `remote_connect_back`, in Dockerfiles, Compose files, manifests, scripts, Python, and JVM and PHP settings. Debuggers bound to localhost, JDWP's `server=n`, debug and development setups such as `Dockerfile.debug` and Compose overrides, Maven and Gradle runs, debugpy behind a debug flag, editor folders, examples, and tests are skipped. |
 | `mobile-security` | High or Warning | Flags WebViews that proceed past certificate errors, debuggable Android builds, and WebView file access from `file://` URLs (high), and plain HTTP allowed by Android or App Transport Security, user certificate authorities, mixed content, and WebView remote debugging (warning), in manifests, network security configs, `Info.plist`, Java, Kotlin, Swift, react-native-webview, Expo, and Capacitor. Settings behind a condition or debug check are skipped. |
 | `webview-js-bridge` | High or Warning | Flags Android WebViews that expose Java objects with `addJavascriptInterface` and load pages over plain HTTP (high) or a URL from an intent or deep link without a host check (warning). HTTPS and bundled pages are skipped. |
+| `webview-file-access` | High or Warning | Flags WebViews that let pages loaded from `file://` URLs read any origin or the app's other files: `setAllowUniversalAccessFromFileURLs(true)` and `setAllowFileAccessFromFileURLs(true)` in Java and Kotlin, the same keys set on WKWebView preferences in Swift and Objective-C, and the `allowUniversalAccessFromFileURLs` and `allowFileAccessFromFileURLs` props in React Native and Flutter, and the same properties in Xamarin and .NET MAUI. A warning when only file access is on. WebView libraries that pass the setting through, copies of Cordova, vendored code, benchmarks, examples, and tests are skipped. |
 | `mutable-pending-intent` | High | Flags Android PendingIntents created with `FLAG_MUTABLE` around an implicit Intent, such as `new Intent()`, `Intent()`, or `Intent(Intent.ACTION_VIEW)` with no component or package, in Java and Kotlin, which any app that receives the PendingIntent can redirect while it runs with your app's identity. Explicit Intents, Intents made explicit with `setClass`, `setComponent`, or `setPackage`, `FLAG_IMMUTABLE`, Intents built out of sight, tests, samples, vulnerable-by-design labs, and scanner fixtures are skipped. |
 | `insecure-temp-file` | Warning | Flags temporary file names made without creating the file, in Python, C, C++, shell, and Ruby, and writes to literal paths in `/tmp` from Python, Node.js, Go, Java, Kotlin, and Ruby, and shell names made from the process ID. |
 | `host-header` | High or Warning | Flags links sent by email, in password reset, verification, and invite flows, built from the request's Host or X-Forwarded-Host header in Node.js, Django, Flask, PHP, Java, Go, and Ruby (high), and Django `ALLOWED_HOSTS = ['*']` and Rails `config.hosts.clear` (warning). Django's checked `get_host()` and hosts used outside email flows are skipped. |
