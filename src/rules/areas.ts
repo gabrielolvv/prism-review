@@ -159,6 +159,7 @@ export const ruleAreas: Readonly<Record<string, Area>> = {
   "assert-access-check": "code",
   "insecure-git-source": "supply-chain",
   "long-lived-signed-url": "secrets",
+  "mutable-pending-intent": "code",
   "disabled-security-check": "code",
   "hidden-unicode": "code",
   "blanket-suppression": "code",

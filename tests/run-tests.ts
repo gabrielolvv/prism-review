@@ -1170,6 +1170,12 @@ import {
   testLongLivedSignedUrlSkipsTestsAndCanBeDisabled
 } from "./unit/long-lived-signed-url.test.js";
 import {
+  testMutablePendingIntentReadsEachForm,
+  testMutablePendingIntentReportsOneFindingPerFile,
+  testMutablePendingIntentSkipsExplicitAndImmutableIntents,
+  testMutablePendingIntentSkipsTestsAndCanBeDisabled
+} from "./unit/mutable-pending-intent.test.js";
+import {
   testConfigChangeReportsExtendedFiles,
   testParseExtendsReadsBothForms,
   testResolveConfigLimitsTheDepth,
@@ -1998,6 +2004,10 @@ const tests: Array<[string, Test]> = [
   ["long-lived-signed-url reads each SDK", testLongLivedSignedUrlReadsEachSdk],
   ["long-lived-signed-url skips short links and other settings", testLongLivedSignedUrlSkipsShortLinksAndOtherSettings],
   ["long-lived-signed-url skips tests and can be disabled", testLongLivedSignedUrlSkipsTestsAndCanBeDisabled],
+  ["mutable-pending-intent reports one finding per file", testMutablePendingIntentReportsOneFindingPerFile],
+  ["mutable-pending-intent reads each form", testMutablePendingIntentReadsEachForm],
+  ["mutable-pending-intent skips explicit and immutable intents", testMutablePendingIntentSkipsExplicitAndImmutableIntents],
+  ["mutable-pending-intent skips tests and can be disabled", testMutablePendingIntentSkipsTestsAndCanBeDisabled],
   ["text output lists findings by severity", testRenderTextListsFindingsBySeverity],
   ["text output shows info findings when asked", testRenderTextShowsInfoFindingsWhenAsked],
   ["text output is colored only when asked", testRenderTextColorsOnlyWhenAsked],
