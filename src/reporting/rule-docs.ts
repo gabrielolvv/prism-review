@@ -137,6 +137,7 @@ export const ruleSections: Readonly<Record<string, string>> = {
   "supabase-missing-rls": "Supabase Tables Without Row Level Security",
   "default-credentials": "Default Passwords",
   "database-api-no-auth": "Database APIs Without a Login",
+  "open-package-registry": "Open Package Registries",
   "sql-injection": "SQL Injection",
   "insecure-web-config": "Insecure Web Configuration",
   "weak-crypto": "Weak Cryptography",

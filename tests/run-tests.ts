@@ -1194,6 +1194,12 @@ import {
   testDatabaseApiNoAuthSkipsLocalStacksAndCanBeDisabled
 } from "./unit/database-api-no-auth.test.js";
 import {
+  testOpenPackageRegistryReadsEachRegistry,
+  testOpenPackageRegistryReportsOneFindingPerFile,
+  testOpenPackageRegistrySkipsProtectedRegistries,
+  testOpenPackageRegistrySkipsLocalStacksAndCanBeDisabled
+} from "./unit/open-package-registry.test.js";
+import {
   testConfigChangeReportsExtendedFiles,
   testParseExtendsReadsBothForms,
   testResolveConfigLimitsTheDepth,
@@ -2038,6 +2044,10 @@ const tests: Array<[string, Test]> = [
   ["database-api-no-auth reads each service", testDatabaseApiNoAuthReadsEachService],
   ["database-api-no-auth skips protected services", testDatabaseApiNoAuthSkipsProtectedServices],
   ["database-api-no-auth skips local stacks and can be disabled", testDatabaseApiNoAuthSkipsLocalStacksAndCanBeDisabled],
+  ["open-package-registry reports one finding per file", testOpenPackageRegistryReportsOneFindingPerFile],
+  ["open-package-registry reads each registry", testOpenPackageRegistryReadsEachRegistry],
+  ["open-package-registry skips protected registries", testOpenPackageRegistrySkipsProtectedRegistries],
+  ["open-package-registry skips local stacks and can be disabled", testOpenPackageRegistrySkipsLocalStacksAndCanBeDisabled],
   ["text output lists findings by severity", testRenderTextListsFindingsBySeverity],
   ["text output shows info findings when asked", testRenderTextShowsInfoFindingsWhenAsked],
   ["text output is colored only when asked", testRenderTextColorsOnlyWhenAsked],
