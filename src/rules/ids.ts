@@ -128,6 +128,7 @@ export const ruleIds: readonly string[] = [
   "privileged-pod-security",
   "passwordless-sudo",
   "default-snmp-community",
+  "assert-access-check",
   "sql-injection",
   "insecure-web-config",
   "weak-crypto",
