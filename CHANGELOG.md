@@ -2,6 +2,12 @@
 
 All notable changes to Prism Review are documented in this file.
 
+## 0.178.0 - 2026-12-22
+
+### Added
+
+- `assert-access-check` rule: warns about authentication, permission, role, and ownership checks written as `assert` in Python, Java, and Kotlin, or `debug_assert!` in Rust, such as `assert request.user.is_authenticated` or `assert invoice.owner_id == request.user.id`. Python drops `assert` under `-O` and `PYTHONOPTIMIZE`, the JVM skips it without `-ea`, and Rust compiles `debug_assert!` out of release builds, so every caller then passes. Asserts after a decorator, mixin, or DRF `permission_classes` that already enforce the check, negative assertions, null checks, `# nosec`, committed virtualenvs, tests, scripts, and examples are skipped. On 7,090 files from GitHub's code search it reports 343 in 289 repositories.
+
 ## 0.177.0 - 2026-12-22
 
 ### Added

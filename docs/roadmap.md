@@ -200,6 +200,7 @@ This roadmap is intentionally staged so the project grows like a real developer 
 - Application namespaces that turn Pod Security off with the `privileged` level (0.175.0).
 - Container images that give the app's user passwordless `sudo` for every command (0.176.0).
 - SNMP agents and network devices with default community strings such as `public` and `private` (0.177.0).
+- Access checks written as `assert`, which `python -O`, JVMs without `-ea`, and Rust release builds skip (0.178.0).
 
 ## Later
 
