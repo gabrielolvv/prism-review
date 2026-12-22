@@ -2,6 +2,16 @@
 
 All notable changes to Prism Review are documented in this file.
 
+## 0.184.0 - 2026-12-22
+
+### Added
+
+- `database-api-no-auth` rule: flags database APIs and admin consoles deployed without a login, which put the data one HTTP request away from anyone who reaches them: Hasura with no `HASURA_GRAPHQL_ADMIN_SECRET`, PostgREST serving anonymous requests as `postgres` or another superuser, mongo-express with `ME_CONFIG_BASICAUTH` off, pgweb connected to a database without `--auth-user`, and phpMyAdmin with `AllowNoPassword` or `PMA_ARBITRARY`, as a warning. Hasura metadata and Dockerfiles, local Compose stacks, bundled copies, development setups, examples, and tests are skipped. On 6,558 files from GitHub's code search it reports 422 in 399 repositories, 82 of them high.
+
+### Changed
+
+- `default-credentials` shares its deployment path checks with `database-api-no-auth`, with no change to what it reports.
+
 ## 0.183.0 - 2026-12-22
 
 ### Added
