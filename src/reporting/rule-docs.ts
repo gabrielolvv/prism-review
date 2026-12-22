@@ -140,6 +140,7 @@ export const ruleSections: Readonly<Record<string, string>> = {
   "open-package-registry": "Open Package Registries",
   "eks-wildcard-trust": "EKS Roles Any Pod Can Assume",
   "gcp-workload-identity-trust": "Open Workload Identity Pools",
+  "webview-file-access": "WebView File Access",
   "sql-injection": "SQL Injection",
   "insecure-web-config": "Insecure Web Configuration",
   "weak-crypto": "Weak Cryptography",

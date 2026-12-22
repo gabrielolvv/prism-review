@@ -1212,6 +1212,12 @@ import {
   testGcpWorkloadIdentityTrustSkipsTestsAndCanBeDisabled
 } from "./unit/gcp-workload-identity-trust.test.js";
 import {
+  testWebviewFileAccessReadsEachPlatform,
+  testWebviewFileAccessReportsOneFindingPerFile,
+  testWebviewFileAccessSkipsSettingsLeftOff,
+  testWebviewFileAccessSkipsLibrariesAndCanBeDisabled
+} from "./unit/webview-file-access.test.js";
+import {
   testConfigChangeReportsExtendedFiles,
   testParseExtendsReadsBothForms,
   testResolveConfigLimitsTheDepth,
@@ -2068,6 +2074,10 @@ const tests: Array<[string, Test]> = [
   ["gcp-workload-identity-trust reads each form", testGcpWorkloadIdentityTrustReadsEachForm],
   ["gcp-workload-identity-trust skips restricted providers", testGcpWorkloadIdentityTrustSkipsRestrictedProviders],
   ["gcp-workload-identity-trust skips tests and can be disabled", testGcpWorkloadIdentityTrustSkipsTestsAndCanBeDisabled],
+  ["webview-file-access reports one finding per file", testWebviewFileAccessReportsOneFindingPerFile],
+  ["webview-file-access reads each platform", testWebviewFileAccessReadsEachPlatform],
+  ["webview-file-access skips settings left off", testWebviewFileAccessSkipsSettingsLeftOff],
+  ["webview-file-access skips libraries and can be disabled", testWebviewFileAccessSkipsLibrariesAndCanBeDisabled],
   ["text output lists findings by severity", testRenderTextListsFindingsBySeverity],
   ["text output shows info findings when asked", testRenderTextShowsInfoFindingsWhenAsked],
   ["text output is colored only when asked", testRenderTextColorsOnlyWhenAsked],
