@@ -24025,9 +24025,9 @@ var require_timestamp = __commonJS({
         const match2 = str.match(timestamp.test);
         if (!match2)
           throw new Error("!!timestamp expects a date, starting with yyyy-mm-dd");
-        const [, year2, month, day2, hour2, minute2, second2] = match2.map(Number);
+        const [, year2, month, day3, hour2, minute2, second2] = match2.map(Number);
         const millisec = match2[7] ? Number((match2[7] + "00").substr(1, 3)) : 0;
-        let date2 = Date.UTC(year2, month - 1, day2, hour2 || 0, minute2 || 0, second2 || 0, millisec);
+        let date2 = Date.UTC(year2, month - 1, day3, hour2 || 0, minute2 || 0, second2 || 0, millisec);
         const tz = match2[8];
         if (tz && tz !== "Z") {
           let d = parseSexagesimal(tz, false);
@@ -36670,6 +36670,7 @@ var ruleIds = [
   "default-snmp-community",
   "assert-access-check",
   "insecure-git-source",
+  "long-lived-signed-url",
   "sql-injection",
   "insecure-web-config",
   "weak-crypto",
@@ -37185,6 +37186,9 @@ var prismConfigSchema = object({
       enabled: boolean2().default(true)
     }).prefault({}),
     insecureGitSource: object({
+      enabled: boolean2().default(true)
+    }).prefault({}),
+    longLivedSignedUrl: object({
       enabled: boolean2().default(true)
     }).prefault({}),
     plaintextCredentials: object({
@@ -42344,11 +42348,11 @@ function isLarge(value) {
   return bytes(value) >= largeMegabytes * 1024 * 1024;
 }
 function bytes(value) {
-  const product2 = /^\s*(\d+(?:\s*\*\s*\d+)*)\s*$/.exec(value);
-  if (product2 === null) {
+  const product3 = /^\s*(\d+(?:\s*\*\s*\d+)*)\s*$/.exec(value);
+  if (product3 === null) {
     return 0;
   }
-  return product2[1].split("*").reduce((total, factor) => total * Number(factor.trim()), 1);
+  return product3[1].split("*").reduce((total, factor) => total * Number(factor.trim()), 1);
 }
 
 // src/security/token-storage.ts
@@ -51275,10 +51279,10 @@ var lookup = /field[-_]?selector|[!=]==?\s*["']?(?:\w+\.)?(?:kubernetes\.io\/ser
 var createToken = /\bkubectl\b[^\n]*\bcreate\s+token\b/;
 var durationFlag = /--duration[=\s]+["']?([0-9hms.]+)/;
 var oneWeek = 7 * 24 * 60 * 60;
-function seconds2(duration2) {
+function seconds2(duration3) {
   const units = { h: 3600, m: 60, s: 1, ms: 1e-3 };
   let total = 0;
-  for (const [, amount, unit] of duration2.matchAll(/(\d+(?:\.\d+)?)(ms|h|m|s)/g)) {
+  for (const [, amount, unit] of duration3.matchAll(/(\d+(?:\.\d+)?)(ms|h|m|s)/g)) {
     total += Number(amount) * (units[unit ?? "s"] ?? 0);
   }
   return total;
@@ -51309,8 +51313,8 @@ function tokens(path5, lines) {
       if (tokenSecret.some((pattern) => pattern.test(content)) && !lookup.test(content)) {
         found.push({ line, kind: "secret" });
       } else if (createToken.test(content)) {
-        const duration2 = durationFlag.exec(content)?.[1];
-        if (duration2 !== void 0 && seconds2(duration2) > oneWeek) {
+        const duration3 = durationFlag.exec(content)?.[1];
+        if (duration3 !== void 0 && seconds2(duration3) > oneWeek) {
           found.push({ line, kind: "duration" });
         }
       }
@@ -52077,6 +52081,113 @@ var insecureGitSourceRule = {
   }
 };
 
+// src/rules/long-lived-signed-url.ts
+var codeFile2 = /\.(?:py|[cm]?[jt]sx?|go|java|kt|cs|rb|php|sh|bash|ya?ml)$/i;
+var ciOrTestSetup40 = /(?:^|[\/_.-])(?:e2e|integ\w*|tests?|testdata|fixtures?|examples?|samples?|demos?|__tests__|spec|mocks?)(?:[\/_.-]|$)|(?:^|\/)(?:hack|docs?)\/|\.(?:test|spec)\.[cm]?[jt]sx?$|_test\.(?:py|go)$/i;
+var commentLine111 = /^\s*(?:#|\/\/|\*|\/\*)/;
+var installedPackages2 = /(?:^|\/)(?:site-packages|dist-packages|\.?venv[^/]*|virtualenvs?|vendor|third_party|node_modules)\//i;
+var day2 = 24 * 60 * 60;
+var week2 = 7 * day2;
+var signingCall = /\b(?:generate_presigned_url|generate_presigned_post|presigned_url|presigned_post|getSignedUrl(?:Promise)?|createPresignedPost|Presigned(?:Get|Put|Head|Post)Object|Presign(?:Get|Put)Object|presign(?:Get|Put)Object|PresignGetObject|s3\s+presign|generate_signed_url|generateSignedUrl|signedUrl|generate_(?:blob|container|account|file|share|queue)_sas|generate(?:Blob|Account|Container)SASQueryParameters|generateSasUrl|GetSasUri|GenerateSasUri|GenerateUserDelegationSas|BlobSasBuilder|SharedAccessBlobPolicy)\b/;
+var azureCall = /\b(?:generate_(?:blob|container|account|file|share|queue)_sas|generate(?:Blob|Account|Container)SASQueryParameters|generateSasUrl|GetSasUri|GenerateSasUri|BlobSasBuilder|SharedAccessBlobPolicy)\b/;
+function product2(expression) {
+  const factors = expression.split("*").map((part) => part.replace(/[()\s]/g, ""));
+  if (factors.length === 0 || factors.some((factor) => !/^\d+$/.test(factor))) {
+    return void 0;
+  }
+  return factors.reduce((total, factor) => total * Number(factor), 1);
+}
+var unitSeconds = { weeks: week2, days: day2, hours: 3600, minutes: 60, seconds: 1 };
+function seconds3(content) {
+  const literal4 = /\b(?:ExpiresIn|expiresIn|expires_in|Expires|expires|expiry_seconds|expiration_seconds)["']?\s*[:=]\s*([\d\s*()]{1,40}?)\s*(?:[,)}\n]|$)|--expires-in[=\s]+(\d+)/.exec(content);
+  if (literal4 !== null) {
+    const value = product2(literal4[1] ?? literal4[2] ?? "");
+    if (value !== void 0) {
+      return value;
+    }
+  }
+  const delta = /\btimedelta\(([^)]{1,120})\)/.exec(content);
+  if (delta !== null) {
+    let total = 0;
+    for (const [, unit, amount] of (delta[1] ?? "").matchAll(/\b(weeks|days|hours|minutes|seconds)\s*=\s*(\d+)/g)) {
+      total += Number(amount) * (unitSeconds[unit ?? "seconds"] ?? 0);
+    }
+    if (total > 0) {
+      return total;
+    }
+  }
+  const go3 = /\b((?:\d+\s*\*\s*)+)time\.(Hour|Minute|Second)\b|\btime\.(Hour|Minute|Second)\s*((?:\*\s*\d+\s*)+)/.exec(content);
+  if (go3 !== null) {
+    const factor = product2((go3[1] ?? go3[4] ?? "").replace(/^\s*\*|\*\s*$/g, "")) ?? 1;
+    const unit = { Hour: 3600, Minute: 60, Second: 1 }[go3[2] ?? go3[3]];
+    return factor * unit;
+  }
+  const javaOrDotnet = /\b(?:Duration\.of|TimeSpan\.From|Add)(Days|Hours|Minutes|Months|Years)\((\d+)\)/.exec(content);
+  if (javaOrDotnet !== null) {
+    const unit = { Days: day2, Hours: 3600, Minutes: 60, Months: 30 * day2, Years: 365 * day2 }[javaOrDotnet[1]];
+    return Number(javaOrDotnet[2]) * unit;
+  }
+  return void 0;
+}
+function duration2(value) {
+  if (value >= 365 * day2) {
+    const years = Math.round(value / (365 * day2));
+    return `${years} year${years === 1 ? "" : "s"}`;
+  }
+  const days = Math.round(value / day2);
+  return `${days} day${days === 1 ? "" : "s"}`;
+}
+var longLivedSignedUrlRule = {
+  id: "long-lived-signed-url",
+  description: "Warns about signed URLs that stay valid for more than a day: S3 presigned URLs, Google Cloud Storage signed URLs, and Azure shared access signatures, whose links work for anyone who gets them until they expire.",
+  run({ files, config: config3 }) {
+    if (!config3.rules.longLivedSignedUrl.enabled) {
+      return [];
+    }
+    const testGlobs = config3.rules.missingTests.testGlobs;
+    return files.flatMap((file) => {
+      if (!codeFile2.test(file.path) || file.patch === void 0 || ciOrTestSetup40.test(file.path) || installedPackages2.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob2) => minimatch(file.path, glob2))) {
+        return [];
+      }
+      const lines = patchLines(file.patch);
+      const found = [];
+      lines.forEach(({ line, content, added }, index) => {
+        if (!added || commentLine111.test(content) || content.length > 2e3) {
+          return;
+        }
+        const value = seconds3(content);
+        if (value === void 0 || value <= day2) {
+          return;
+        }
+        const nearby = lines.slice(Math.max(0, index - 10), index + 7).map((entry3) => entry3.content);
+        if (!nearby.some((text2) => signingCall.test(text2))) {
+          return;
+        }
+        found.push({ line, seconds: value, azure: nearby.some((text2) => azureCall.test(text2)) });
+      });
+      if (found.length === 0) {
+        return [];
+      }
+      const lineNumbers = [...new Set(found.map(({ line }) => line))].sort((left, right) => left - right);
+      const { text, plural } = describeLines(lineNumbers);
+      const longest = Math.max(...found.map((entry3) => entry3.seconds));
+      const azure = found.some((entry3) => entry3.azure);
+      return [
+        {
+          ruleId: "long-lived-signed-url",
+          title: "Long-lived signed URL",
+          severity: longest > week2 ? "high" : "warning",
+          file: file.path,
+          line: lineNumbers[0],
+          lines: lineNumbers,
+          message: `${text} ${plural ? "sign URLs" : "signs a URL"} that ${plural ? "stay" : "stays"} valid for ${plural ? "up to " : ""}${duration2(longest)}. Anyone who gets the link, from a log, a browser history, a forwarded email, or a chat, can use it without logging in until it expires${azure ? ", and a shared access signature made with the account key can only be revoked by rotating that key" : ""}.`,
+          recommendation: "Sign URLs for minutes, not days: 5 to 15 minutes is enough for a download or upload that starts right away. Sign a fresh URL each time a user asks, behind your own authorization check. On Azure, prefer user delegation SAS or a stored access policy, which can be revoked."
+        }
+      ];
+    });
+  }
+};
+
 // src/rules/dependency-risk.ts
 var ecosystemHints = [
   [/package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock/, "Node.js"],
@@ -52144,7 +52255,7 @@ var migrationName = /(?:^|\/)versions\/[^/]+$|(?:^|\/)[Vv]?\d[^/]*$/;
 var rollbackFile = /(?:^|[._/-])down\.sql$|(?:^|\/)U\d[^/]*__[^/]*\.sql$/i;
 var rollbackStart = /^\s*(?:def\s+(?:self\.)?down(?:grade)?\b|(?:(?:public|protected|private|internal|override|static|async|export|function|void)\s+)*[Dd]own\s*\(|(?:module\.)?exports\.down\s*=|down\s*:\s*(?:async\s*)?(?:function\b|\()|func\s+(?:[Dd]own\w*|\w*Down\w*)\s*\()|^\s*--\s*(?:\+(?:goose|migrate)\s+down|migrate:down)\b/i;
 var forwardStart = /^\s*(?:def\s+(?:self\.)?(?:up(?:grade)?|change)\b|(?:(?:public|protected|private|internal|override|static|async|export|function|void)\s+)*[Uu]p\s*\(|(?:module\.)?exports\.up\s*=|up\s*:\s*(?:async\s*)?(?:function\b|\()|func\s+(?:[Uu]p\w*|\w*Up\w*)\s*\()|^\s*--\s*(?:\+(?:goose|migrate)\s+up|migrate:up)\b/i;
-var commentLine111 = /^\s*(?:--|#|\/\/|\/\*|\*)/;
+var commentLine112 = /^\s*(?:--|#|\/\/|\/\*|\*)/;
 var operationDefinition = /^\s*(?:class|def|module|raise|throw)\s/;
 var definition3 = /^(\s*)(?:(?:public|protected|private|internal|override|static|async|export|void)\s+)*(?:def\s+(?:self\.)?|function\s+|func\s+(?:\([^)]*\)\s*)?)(\w+)/;
 var destructiveMigrationRule = {
@@ -52202,7 +52313,7 @@ function findChanges(path5, patch) {
     if (sql) {
       ({ code: code4, inBlockComment } = stripSqlComments(content, inBlockComment));
     }
-    if (!added || rollbackIndent !== void 0 || commentLine111.test(code4) || operationDefinition.test(code4)) {
+    if (!added || rollbackIndent !== void 0 || commentLine112.test(code4) || operationDefinition.test(code4)) {
       continue;
     }
     for (const { kind, pattern } of kinds) {
@@ -52299,7 +52410,7 @@ var csrf = {
   ]
 };
 var checks = [tls, token, csrf];
-var commentLine112 = /^\s*(?:#|\/\/|\/\*|\*)/;
+var commentLine113 = /^\s*(?:#|\/\/|\/\*|\*)/;
 var importLine2 = /^\s*(?:from\s+[\w.]+\s+import|import)\b/;
 var definitionLine3 = /^\s*(?:func\s|(?:(?:public|protected|private|internal|abstract|final|static|sealed|open|data)\s+)*(?:class|interface|enum|record|object)\s+\w)/;
 var documentation77 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
@@ -52316,7 +52427,7 @@ var disabledSecurityCheckRule = {
         return [];
       }
       const found = addedLines(file.patch).flatMap(
-        ({ line, content }) => commentLine112.test(content) || importLine2.test(content) || definitionLine3.test(content) ? [] : checksIn(content).map((check) => ({ line, check }))
+        ({ line, content }) => commentLine113.test(content) || importLine2.test(content) || definitionLine3.test(content) ? [] : checksIn(content).map((check) => ({ line, check }))
       );
       if (found.length === 0) {
         return [];
@@ -54112,7 +54223,7 @@ var kinds2 = [
 var capabilityKind = kinds2[1];
 var capabilityItem = /^\s*-\s*["']?(?:CAP_)?(?:ALL|SYS_ADMIN)["']?\s*(?:#.*)?$/;
 var mappingKey = /^\s*([\w-]+)\s*:\s*(?:#.*)?$/;
-var commentLine113 = /^\s*#/;
+var commentLine114 = /^\s*#/;
 var documentation78 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var privilegedContainerRule = {
   id: "privileged-container",
@@ -54156,7 +54267,7 @@ function findSettings2(patch) {
     if (startsHunk) {
       listKey2 = "";
     }
-    if (commentLine113.test(content)) {
+    if (commentLine114.test(content)) {
       continue;
     }
     const key3 = mappingKey.exec(content)?.[1];
@@ -54190,7 +54301,7 @@ var labels20 = {
 };
 var dockerfile = /(?:^|\/)(?:(?:Dockerfile|Containerfile)(?:\.[\w.-]{1,100})?|[\w.-]{1,100}\.(?:dockerfile|containerfile))$/i;
 var instruction = /^\s*([A-Za-z]{2,11})\s+(.*)$/;
-var commentLine114 = /^\s*#/;
+var commentLine115 = /^\s*#/;
 var secretWords3 = /* @__PURE__ */ new Set(["password", "passwd", "secret", "token", "apikey", "credential", "credentials"]);
 var secretPairs3 = [
   ["api", "key"],
@@ -54266,7 +54377,7 @@ function readInstructions(patch) {
     if (startsHunk) {
       current = void 0;
     }
-    if (commentLine114.test(content)) {
+    if (commentLine115.test(content)) {
       continue;
     }
     const continues = /\\\s*$/.test(content);
@@ -54356,7 +54467,7 @@ var settings29 = [
   }
 ];
 var allowsEverything = settings29[0];
-var commentLine115 = /^\s*(?:#|\/\/)/;
+var commentLine116 = /^\s*(?:#|\/\/)/;
 var effect2 = /\b[Ee]ffect["']?\s*[=:]\s*["']?(Allow|Deny)\b/;
 var statementReach = 15;
 var insecureInfrastructureRule = {
@@ -54397,7 +54508,7 @@ var insecureInfrastructureRule = {
 function findSettings3(lines, terraform2) {
   const found = [];
   for (const [index, { line, content, added }] of lines.entries()) {
-    if (!added || commentLine115.test(content)) {
+    if (!added || commentLine116.test(content)) {
       continue;
     }
     for (const setting of settings29) {
@@ -54456,7 +54567,7 @@ var wildcard = /^["']?\*["']?$/;
 var clusterAdmin2 = /^\s*name\s*:\s*["']?cluster-admin["']?\s*(?:#.*)?$/;
 var everyone = /^\s*(?:-\s+)?name\s*:\s*["']?system:(?:anonymous|unauthenticated|authenticated)["']?\s*(?:#.*)?$/;
 var escalationVerbs = /* @__PURE__ */ new Set(["escalate", "bind", "impersonate"]);
-var commentLine116 = /^\s*#/;
+var commentLine117 = /^\s*#/;
 var kubernetesRbacRule = {
   id: "kubernetes-rbac",
   description: "Flags Kubernetes RBAC that binds cluster-admin, grants roles to everyone, or allows every verb or resource.",
@@ -54505,7 +54616,7 @@ function findGrants(patch) {
     if (startsHunk) {
       key3 = void 0;
     }
-    if (commentLine116.test(content) || content.trim() === "") {
+    if (commentLine117.test(content) || content.trim() === "") {
       continue;
     }
     const indent = content.length - content.trimStart().length;
@@ -54560,7 +54671,7 @@ var dockerChmod = /--chmod=([0-7]{1,4}|[ugoa+=,\-rwxXst]{1,50})(?=\s|$)/g;
 var chmodCall = /\b(?:chmod|Chmod|chmodSync|lchmod|fchmod)\s*\(\s*[^,()]{1,300},\s*(0o?[0-7]{3,4})\b/g;
 var shellUmask = /(?:^|[\s;&|(])umask\s+(0{0,4}[0-7]{1,4})(?=\s|$|[;&|)])/g;
 var umaskCall = /\b(?:umask|Umask)\s*\(\s*(0o?[0-7]{0,4}|0)\s*\)/g;
-var commentLine117 = /^\s*(?:#|\/\/|\*|REM\b|::)/i;
+var commentLine118 = /^\s*(?:#|\/\/|\*|REM\b|::)/i;
 var documentation80 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var filePermissionsRule = {
   id: "file-permissions",
@@ -54575,7 +54686,7 @@ var filePermissionsRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine117.test(content) ? kindsIn(content).map((kind) => ({ line, kind })) : []
+        ({ line, content, added }) => added && !commentLine118.test(content) ? kindsIn(content).map((kind) => ({ line, kind })) : []
       );
       if (found.length === 0) {
         return [];
@@ -54671,7 +54782,7 @@ var weakHash = /\bhashlib\.(?:md5|sha1)\s*\(|\bhashlib\.new\(\s*["'](?:md5|sha1)
 var brokenCipher = /\bcreateCipher(?:iv)?\(\s*["'](?:des|des-ede3?|des3|rc4|rc2|bf|blowfish)(?:-[\w-]{1,20})?["']|\bCipher\.getInstance\(\s*"(?:DES|DESede|TripleDES|RC4|ARCFOUR|RC2|Blowfish)\b|\b(?:DES|DES3|ARC4|ARC2|Blowfish)\.new\(|\b(?:des\.New(?:TripleDES)?Cipher|rc4\.NewCipher)\(|\b(?:DES|TripleDES|RC2)\.Create\(/;
 var ecbMode = /\bMODE_ECB\b|(?<!RSA)\/ECB\/|\bcreateCipher(?:iv)?\(\s*["'][\w-]{1,30}-ecb["']|\bCipher\.getInstance\(\s*"AES"\s*\)|\bCipherMode\.ECB\b|\bmodes\.ECB\(/;
 var weakRandom = /\bMath\.random\(\)|\brandom\.(?:random|randint|randrange|choice|choices|sample|getrandbits)\(|\brand\(\)|\bmt_rand\(/;
-var commentLine118 = /^\s*(?:#|\/\/|\*|--)/;
+var commentLine119 = /^\s*(?:#|\/\/|\*|--)/;
 var minified = /\.min\.(?:js|mjs|cjs)$/i;
 var maxLineLength72 = 500;
 var documentation81 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
@@ -54688,7 +54799,7 @@ var weakCryptoRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine118.test(content) && content.length <= maxLineLength72 ? kindsIn2(content).map((kind) => ({ line, kind })) : []
+        ({ line, content, added }) => added && !commentLine119.test(content) && content.length <= maxLineLength72 ? kindsIn2(content).map((kind) => ({ line, kind })) : []
       );
       if (found.length === 0) {
         return [];
@@ -54747,7 +54858,7 @@ var settings30 = [
   // Nokogiri and libxml-ruby.
   /\bconfig\.(?:noent|dtdload)\b|\b(?:ParseOptions|Options)::(?:NOENT|DTDLOAD)\b/
 ];
-var commentLine119 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine120 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation82 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var xmlExternalEntitiesRule = {
   id: "xml-external-entities",
@@ -54762,7 +54873,7 @@ var xmlExternalEntitiesRule = {
         return [];
       }
       const lines = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine119.test(content) && settings30.some((pattern) => pattern.test(content)) ? [line] : []
+        ({ line, content, added }) => added && !commentLine120.test(content) && settings30.some((pattern) => pattern.test(content)) ? [line] : []
       );
       if (lines.length === 0) {
         return [];
@@ -54811,7 +54922,7 @@ var patterns = [
 var digest = /\bcreate(?:Hash|Hmac)\b|\bhmac\b|\.digest\s*\(/i;
 var allFields = /^\s*fields\s*=\s*["']__all__["']/;
 var filterSet = /\bFilterSet\b|(?:^|\/)filters?\.py$/;
-var commentLine120 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine121 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation83 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var massAssignmentRule = {
   id: "mass-assignment",
@@ -54828,7 +54939,7 @@ var massAssignmentRule = {
       const lines = patchLines(file.patch);
       const filters = filterSet.test(file.path) || lines.some(({ content }) => filterSet.test(content));
       const found = lines.flatMap(({ line, content, added }) => {
-        if (!added || commentLine120.test(content)) {
+        if (!added || commentLine121.test(content)) {
           return [];
         }
         const kinds3 = patterns.filter(([kind, pattern]) => pattern.test(content) && !(kind === "whole-request" && digest.test(content))).map(([kind]) => kind);
@@ -55084,7 +55195,7 @@ var languages8 = [
     )
   }
 ];
-var commentLine121 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine122 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation84 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var minified2 = /\.min\.(?:js|mjs|cjs)$/i;
 var maxLineLength73 = 1e3;
@@ -55102,7 +55213,7 @@ var redosRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(({ line, content, added }) => {
-        if (!added || commentLine121.test(content) || content.length > maxLineLength73) {
+        if (!added || commentLine122.test(content) || content.length > maxLineLength73) {
           return [];
         }
         const group = language.find(content).map(({ pattern, raw }) => ambiguousGroup(raw ? pattern : unescapeString(pattern))).find((match2) => match2 !== void 0);
@@ -55155,7 +55266,7 @@ var patterns2 = [
   // `iex (iwr ...)`, `iex ((New-Object Net.WebClient).DownloadString(...))`
   new RegExp(String.raw`\b(?:iex|Invoke-Expression)\s*\(+\s*(?:New-Object\b[^)]{0,200}\)\.)?${downloader}\b`, "i")
 ];
-var commentLine122 = /^\s*(?:#|\/\/|REM\b|::)/i;
+var commentLine123 = /^\s*(?:#|\/\/|REM\b|::)/i;
 var documentation85 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var firstUrl2 = /\b(https?):\/\/([^\s"'|)/:\\]+)/i;
 var remoteScriptRule = {
@@ -55219,7 +55330,7 @@ function commands3(patch) {
     if (startsHunk) {
       flush();
     }
-    if (commentLine122.test(content)) {
+    if (commentLine123.test(content)) {
       continue;
     }
     const continues = /\\\s*$/.test(content);
@@ -55973,7 +56084,7 @@ var languageStrings = [
   [/\.php$/i, /"[^"]*\$[a-zA-Z_]|"\s*\.\s*\$|\$\w+\s*\.\s*"/],
   [/\.cs$/i, /\$@?"[^"]*\{/]
 ];
-var commentLine123 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine124 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation88 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var sqlInjectionRule = {
   id: "sql-injection",
@@ -56015,7 +56126,7 @@ function findBuiltSql(patch, patterns3) {
     if (startsHunk) {
       pendingCall = void 0;
     }
-    if (commentLine123.test(content)) {
+    if (commentLine124.test(content)) {
       continue;
     }
     const call = sqlCall.exec(content) ?? sqlVariable.exec(content);
@@ -56245,6 +56356,7 @@ var defaultRules = [
   defaultSnmpCommunityRule,
   assertAccessCheckRule,
   insecureGitSourceRule,
+  longLivedSignedUrlRule,
   sqlInjectionRule,
   insecureWebConfigRule,
   weakCryptoRule,
@@ -56747,6 +56859,7 @@ var ruleAreas = {
   "default-snmp-community": "infrastructure",
   "assert-access-check": "code",
   "insecure-git-source": "supply-chain",
+  "long-lived-signed-url": "secrets",
   "disabled-security-check": "code",
   "hidden-unicode": "code",
   "blanket-suppression": "code",
@@ -56909,6 +57022,7 @@ var ruleQuestions = {
   "default-snmp-community": "Can this agent use SNMPv3, or at least a random read-only community limited to the monitoring hosts?",
   "assert-access-check": "Does this access check still run in production builds, or should it raise an error instead of asserting?",
   "insecure-git-source": "Can this Git URL use https:// or ssh:// instead?",
+  "long-lived-signed-url": "Could this link be signed for minutes, each time a user asks for it?",
   "disabled-security-check": "Is turning off each security check intended, and limited to where it is needed?",
   "hidden-unicode": "Do the lines with hidden characters do what they appear to do?",
   "blanket-suppression": "Can the blanket suppressions name the rules they skip?",
@@ -57075,6 +57189,7 @@ var ruleSections = {
   "default-snmp-community": "Default SNMP Communities",
   "assert-access-check": "Access Checks Written as Asserts",
   "insecure-git-source": "Unencrypted Git Sources",
+  "long-lived-signed-url": "Long-Lived Signed URLs",
   "sql-injection": "SQL Injection",
   "insecure-web-config": "Insecure Web Configuration",
   "weak-crypto": "Weak Cryptography",
