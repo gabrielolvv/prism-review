@@ -770,6 +770,11 @@ export const prismConfigSchema = z.object({
           enabled: z.boolean().default(true)
         })
         .prefault({}),
+      passwordlessSudo: z
+        .object({
+          enabled: z.boolean().default(true)
+        })
+        .prefault({}),
       plaintextCredentials: z
         .object({
           enabled: z.boolean().default(true)

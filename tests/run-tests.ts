@@ -1140,6 +1140,12 @@ import {
   testPrivilegedPodSecuritySkipsTestsAndCanBeDisabled
 } from "./unit/privileged-pod-security.test.js";
 import {
+  testPasswordlessSudoReadsEachForm,
+  testPasswordlessSudoReportsOneFindingPerFile,
+  testPasswordlessSudoSkipsLimitedGrants,
+  testPasswordlessSudoSkipsDevelopmentAndCanBeDisabled
+} from "./unit/passwordless-sudo.test.js";
+import {
   testConfigChangeReportsExtendedFiles,
   testParseExtendsReadsBothForms,
   testResolveConfigLimitsTheDepth,
@@ -1948,6 +1954,10 @@ const tests: Array<[string, Test]> = [
   ["privileged-pod-security reads each form", testPrivilegedPodSecurityReadsEachForm],
   ["privileged-pod-security skips stricter levels and other kinds", testPrivilegedPodSecuritySkipsStricterLevelsAndOtherKinds],
   ["privileged-pod-security skips tests and can be disabled", testPrivilegedPodSecuritySkipsTestsAndCanBeDisabled],
+  ["passwordless-sudo reports one finding per file", testPasswordlessSudoReportsOneFindingPerFile],
+  ["passwordless-sudo reads each form", testPasswordlessSudoReadsEachForm],
+  ["passwordless-sudo skips limited grants", testPasswordlessSudoSkipsLimitedGrants],
+  ["passwordless-sudo skips development and can be disabled", testPasswordlessSudoSkipsDevelopmentAndCanBeDisabled],
   ["text output lists findings by severity", testRenderTextListsFindingsBySeverity],
   ["text output shows info findings when asked", testRenderTextShowsInfoFindingsWhenAsked],
   ["text output is colored only when asked", testRenderTextColorsOnlyWhenAsked],
