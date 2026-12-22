@@ -138,6 +138,7 @@ export const ruleSections: Readonly<Record<string, string>> = {
   "default-credentials": "Default Passwords",
   "database-api-no-auth": "Database APIs Without a Login",
   "open-package-registry": "Open Package Registries",
+  "eks-wildcard-trust": "EKS Roles Any Pod Can Assume",
   "sql-injection": "SQL Injection",
   "insecure-web-config": "Insecure Web Configuration",
   "weak-crypto": "Weak Cryptography",
