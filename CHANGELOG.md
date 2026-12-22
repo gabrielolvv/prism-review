@@ -2,6 +2,12 @@
 
 All notable changes to Prism Review are documented in this file.
 
+## 0.175.0 - 2026-12-22
+
+### Added
+
+- `privileged-pod-security` rule: warns about Kubernetes namespaces labeled `pod-security.kubernetes.io/enforce: privileged`, which turns Pod Security Admission off so any pod there can run privileged, share the node's network and processes, and mount its folders. It reads Namespace manifests, Kustomize labels, Argo CD's `managedNamespaceMetadata`, Terraform, client code, `kubectl` and `oc label` commands, and `privileged` defaults in a `PodSecurityConfiguration`, and names the namespace when it can. Namespaces for node agents, such as CNI, load balancers, storage, monitoring, and `*-system` namespaces, labels with a comment that gives the reason, `warn` and `audit` labels, policies that match the label, examples, and tests are skipped. On 3,203 files from GitHub's code search it reports 582 in 458 repositories.
+
 ## 0.174.0 - 2026-11-30
 
 ### Added
