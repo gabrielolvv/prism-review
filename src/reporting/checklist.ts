@@ -151,6 +151,7 @@ export const ruleQuestions: Readonly<Record<string, string>> = {
   "privileged-pod-security": "Which pods in this namespace need privileged access, and can the rest move to a namespace that enforces baseline or restricted?",
   "passwordless-sudo": "Does this image need sudo at run time, or can the root steps happen while it is built?",
   "default-snmp-community": "Can this agent use SNMPv3, or at least a random read-only community limited to the monitoring hosts?",
+  "assert-access-check": "Does this access check still run in production builds, or should it raise an error instead of asserting?",
   "disabled-security-check": "Is turning off each security check intended, and limited to where it is needed?",
   "hidden-unicode": "Do the lines with hidden characters do what they appear to do?",
   "blanket-suppression": "Can the blanket suppressions name the rules they skip?",

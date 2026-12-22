@@ -130,6 +130,7 @@ export const ruleSections: Readonly<Record<string, string>> = {
   "privileged-pod-security": "Privileged Pod Security Namespaces",
   "passwordless-sudo": "Passwordless Sudo in Images",
   "default-snmp-community": "Default SNMP Communities",
+  "assert-access-check": "Access Checks Written as Asserts",
   "sql-injection": "SQL Injection",
   "insecure-web-config": "Insecure Web Configuration",
   "weak-crypto": "Weak Cryptography",

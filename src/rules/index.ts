@@ -119,6 +119,7 @@ import { openFileShareRule } from "./open-file-share.js";
 import { privilegedPodSecurityRule } from "./privileged-pod-security.js";
 import { passwordlessSudoRule } from "./passwordless-sudo.js";
 import { defaultSnmpCommunityRule } from "./default-snmp-community.js";
+import { assertAccessCheckRule } from "./assert-access-check.js";
 import { dependencyRiskRule } from "./dependency-risk.js";
 import { destructiveMigrationRule } from "./destructive-migration.js";
 import { disabledSecurityCheckRule } from "./disabled-security-check.js";
@@ -281,6 +282,7 @@ export const defaultRules: Rule[] = [
   privilegedPodSecurityRule,
   passwordlessSudoRule,
   defaultSnmpCommunityRule,
+  assertAccessCheckRule,
   sqlInjectionRule,
   insecureWebConfigRule,
   weakCryptoRule,
