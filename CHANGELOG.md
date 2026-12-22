@@ -2,6 +2,12 @@
 
 All notable changes to Prism Review are documented in this file.
 
+## 0.182.0 - 2026-12-22
+
+### Added
+
+- `supabase-missing-rls` rule: flags Supabase tables created in the `public` schema without row level security anywhere in the change, which the auto-generated API exposes to anyone with the project's anon key, shipped in every client, to read and write every row. It also warns about views in `public` without `security_invoker = true`, which return rows the tables' policies would hide. It reads SQL under `supabase/`, and SQL elsewhere that uses Supabase's auth helpers and roles. Row level security enabled in the same change, also in loops, other schemas, tables revoked from `anon`, plain Postgres projects, seeds, and tests are skipped. On 4,509 SQL files from GitHub's code search it reports 1,111 in 935 repositories, 428 of them high.
+
 ## 0.181.0 - 2026-12-22
 
 ### Added
