@@ -1146,6 +1146,12 @@ import {
   testPasswordlessSudoSkipsDevelopmentAndCanBeDisabled
 } from "./unit/passwordless-sudo.test.js";
 import {
+  testDefaultSnmpCommunityReadsEachForm,
+  testDefaultSnmpCommunityReportsOneFindingPerFile,
+  testDefaultSnmpCommunitySkipsLimitedAndClientSettings,
+  testDefaultSnmpCommunitySkipsTestsAndCanBeDisabled
+} from "./unit/default-snmp-community.test.js";
+import {
   testConfigChangeReportsExtendedFiles,
   testParseExtendsReadsBothForms,
   testResolveConfigLimitsTheDepth,
@@ -1958,6 +1964,10 @@ const tests: Array<[string, Test]> = [
   ["passwordless-sudo reads each form", testPasswordlessSudoReadsEachForm],
   ["passwordless-sudo skips limited grants", testPasswordlessSudoSkipsLimitedGrants],
   ["passwordless-sudo skips development and can be disabled", testPasswordlessSudoSkipsDevelopmentAndCanBeDisabled],
+  ["default-snmp-community reports one finding per file", testDefaultSnmpCommunityReportsOneFindingPerFile],
+  ["default-snmp-community reads each form", testDefaultSnmpCommunityReadsEachForm],
+  ["default-snmp-community skips limited and client settings", testDefaultSnmpCommunitySkipsLimitedAndClientSettings],
+  ["default-snmp-community skips tests and can be disabled", testDefaultSnmpCommunitySkipsTestsAndCanBeDisabled],
   ["text output lists findings by severity", testRenderTextListsFindingsBySeverity],
   ["text output shows info findings when asked", testRenderTextShowsInfoFindingsWhenAsked],
   ["text output is colored only when asked", testRenderTextColorsOnlyWhenAsked],

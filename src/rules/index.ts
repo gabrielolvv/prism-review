@@ -118,6 +118,7 @@ import { remoteDebuggerExposedRule } from "./remote-debugger-exposed.js";
 import { openFileShareRule } from "./open-file-share.js";
 import { privilegedPodSecurityRule } from "./privileged-pod-security.js";
 import { passwordlessSudoRule } from "./passwordless-sudo.js";
+import { defaultSnmpCommunityRule } from "./default-snmp-community.js";
 import { dependencyRiskRule } from "./dependency-risk.js";
 import { destructiveMigrationRule } from "./destructive-migration.js";
 import { disabledSecurityCheckRule } from "./disabled-security-check.js";
@@ -279,6 +280,7 @@ export const defaultRules: Rule[] = [
   openFileShareRule,
   privilegedPodSecurityRule,
   passwordlessSudoRule,
+  defaultSnmpCommunityRule,
   sqlInjectionRule,
   insecureWebConfigRule,
   weakCryptoRule,

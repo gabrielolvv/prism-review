@@ -155,6 +155,7 @@ export const ruleAreas: Readonly<Record<string, Area>> = {
   "open-file-share": "infrastructure",
   "privileged-pod-security": "infrastructure",
   "passwordless-sudo": "infrastructure",
+  "default-snmp-community": "infrastructure",
   "disabled-security-check": "code",
   "hidden-unicode": "code",
   "blanket-suppression": "code",
