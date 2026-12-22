@@ -1158,6 +1158,12 @@ import {
   testAssertAccessCheckSkipsTestsAndCanBeDisabled
 } from "./unit/assert-access-check.test.js";
 import {
+  testInsecureGitSourceReadsEachForm,
+  testInsecureGitSourceReportsOneFindingPerFile,
+  testInsecureGitSourceSkipsEncryptedAndLocalUrls,
+  testInsecureGitSourceSkipsTestsAndCanBeDisabled
+} from "./unit/insecure-git-source.test.js";
+import {
   testConfigChangeReportsExtendedFiles,
   testParseExtendsReadsBothForms,
   testResolveConfigLimitsTheDepth,
@@ -1978,6 +1984,10 @@ const tests: Array<[string, Test]> = [
   ["assert-access-check reads each language", testAssertAccessCheckReadsEachLanguage],
   ["assert-access-check skips other assertions", testAssertAccessCheckSkipsOtherAssertions],
   ["assert-access-check skips tests and can be disabled", testAssertAccessCheckSkipsTestsAndCanBeDisabled],
+  ["insecure-git-source reports one finding per file", testInsecureGitSourceReportsOneFindingPerFile],
+  ["insecure-git-source reads each form", testInsecureGitSourceReadsEachForm],
+  ["insecure-git-source skips encrypted and local URLs", testInsecureGitSourceSkipsEncryptedAndLocalUrls],
+  ["insecure-git-source skips tests and can be disabled", testInsecureGitSourceSkipsTestsAndCanBeDisabled],
   ["text output lists findings by severity", testRenderTextListsFindingsBySeverity],
   ["text output shows info findings when asked", testRenderTextShowsInfoFindingsWhenAsked],
   ["text output is colored only when asked", testRenderTextColorsOnlyWhenAsked],

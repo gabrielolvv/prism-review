@@ -131,6 +131,7 @@ export const ruleSections: Readonly<Record<string, string>> = {
   "passwordless-sudo": "Passwordless Sudo in Images",
   "default-snmp-community": "Default SNMP Communities",
   "assert-access-check": "Access Checks Written as Asserts",
+  "insecure-git-source": "Unencrypted Git Sources",
   "sql-injection": "SQL Injection",
   "insecure-web-config": "Insecure Web Configuration",
   "weak-crypto": "Weak Cryptography",

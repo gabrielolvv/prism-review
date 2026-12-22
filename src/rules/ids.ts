@@ -129,6 +129,7 @@ export const ruleIds: readonly string[] = [
   "passwordless-sudo",
   "default-snmp-community",
   "assert-access-check",
+  "insecure-git-source",
   "sql-injection",
   "insecure-web-config",
   "weak-crypto",
