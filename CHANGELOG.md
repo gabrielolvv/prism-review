@@ -2,6 +2,12 @@
 
 All notable changes to Prism Review are documented in this file.
 
+## 0.181.0 - 2026-12-22
+
+### Added
+
+- `mutable-pending-intent` rule: flags Android PendingIntents created with `FLAG_MUTABLE` around an implicit Intent, one with no component or package, such as `new Intent()` or `Intent(Intent.ACTION_VIEW)`. Any app that receives such a PendingIntent can fill in the target and data, and Android then sends it with your app's identity and permissions, reaching unexported components and content providers. It reads `getActivity`, `getService`, `getBroadcast`, and their variants in Java and Kotlin, follows an Intent variable defined above the call, and skips Intents made explicit with `setClass`, `setComponent`, or `setPackage`, `FLAG_IMMUTABLE`, tests, samples, labs, and scanner fixtures. On 4,687 files from GitHub's code search that use `FLAG_MUTABLE`, it reports 58 in 52 repositories.
+
 ## 0.180.0 - 2026-12-22
 
 ### Added
