@@ -139,6 +139,7 @@ export const ruleSections: Readonly<Record<string, string>> = {
   "database-api-no-auth": "Database APIs Without a Login",
   "open-package-registry": "Open Package Registries",
   "eks-wildcard-trust": "EKS Roles Any Pod Can Assume",
+  "gcp-workload-identity-trust": "Open Workload Identity Pools",
   "sql-injection": "SQL Injection",
   "insecure-web-config": "Insecure Web Configuration",
   "weak-crypto": "Weak Cryptography",

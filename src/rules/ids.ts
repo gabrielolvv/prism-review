@@ -137,6 +137,7 @@ export const ruleIds: readonly string[] = [
   "database-api-no-auth",
   "open-package-registry",
   "eks-wildcard-trust",
+  "gcp-workload-identity-trust",
   "sql-injection",
   "insecure-web-config",
   "weak-crypto",

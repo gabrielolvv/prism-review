@@ -1206,6 +1206,12 @@ import {
   testEksWildcardTrustSkipsTestsAndCanBeDisabled
 } from "./unit/eks-wildcard-trust.test.js";
 import {
+  testGcpWorkloadIdentityTrustReadsEachForm,
+  testGcpWorkloadIdentityTrustReportsOneFindingPerFile,
+  testGcpWorkloadIdentityTrustSkipsRestrictedProviders,
+  testGcpWorkloadIdentityTrustSkipsTestsAndCanBeDisabled
+} from "./unit/gcp-workload-identity-trust.test.js";
+import {
   testConfigChangeReportsExtendedFiles,
   testParseExtendsReadsBothForms,
   testResolveConfigLimitsTheDepth,
@@ -2058,6 +2064,10 @@ const tests: Array<[string, Test]> = [
   ["eks-wildcard-trust reads each form", testEksWildcardTrustReadsEachForm],
   ["eks-wildcard-trust skips named service accounts", testEksWildcardTrustSkipsNamedServiceAccounts],
   ["eks-wildcard-trust skips tests and can be disabled", testEksWildcardTrustSkipsTestsAndCanBeDisabled],
+  ["gcp-workload-identity-trust reports one finding per file", testGcpWorkloadIdentityTrustReportsOneFindingPerFile],
+  ["gcp-workload-identity-trust reads each form", testGcpWorkloadIdentityTrustReadsEachForm],
+  ["gcp-workload-identity-trust skips restricted providers", testGcpWorkloadIdentityTrustSkipsRestrictedProviders],
+  ["gcp-workload-identity-trust skips tests and can be disabled", testGcpWorkloadIdentityTrustSkipsTestsAndCanBeDisabled],
   ["text output lists findings by severity", testRenderTextListsFindingsBySeverity],
   ["text output shows info findings when asked", testRenderTextShowsInfoFindingsWhenAsked],
   ["text output is colored only when asked", testRenderTextColorsOnlyWhenAsked],
