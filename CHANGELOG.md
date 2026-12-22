@@ -2,6 +2,12 @@
 
 All notable changes to Prism Review are documented in this file.
 
+## 0.179.0 - 2026-12-22
+
+### Added
+
+- `insecure-git-source` rule: flags code fetched over Git without encryption, with `http://` or `git://` URLs that neither encrypt the connection nor prove who the server is, so anyone on the network path can hand back different code. It reads `git clone`, `fetch`, `pull`, `submodule add`, and `remote add` in scripts, Dockerfiles, Makefiles, and CI pipelines, submodules in `.gitmodules`, and Git dependencies in `package.json`, Gemfiles, `Cargo.toml`, and Terraform module sources, and reports a warning for submodules, which Git checks by their pinned commit. `https://` and SSH URLs, `insteadOf` rewrites, package metadata, local, private, and templated hosts, examples, and tests are skipped. On 4,350 files from GitHub's code search it reports 2,940 in 2,134 repositories.
+
 ## 0.178.0 - 2026-12-22
 
 ### Added
