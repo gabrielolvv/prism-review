@@ -134,6 +134,7 @@ export const ruleIds: readonly string[] = [
   "mutable-pending-intent",
   "supabase-missing-rls",
   "default-credentials",
+  "database-api-no-auth",
   "sql-injection",
   "insecure-web-config",
   "weak-crypto",
