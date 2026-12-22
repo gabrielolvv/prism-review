@@ -121,6 +121,7 @@ import { passwordlessSudoRule } from "./passwordless-sudo.js";
 import { defaultSnmpCommunityRule } from "./default-snmp-community.js";
 import { assertAccessCheckRule } from "./assert-access-check.js";
 import { insecureGitSourceRule } from "./insecure-git-source.js";
+import { longLivedSignedUrlRule } from "./long-lived-signed-url.js";
 import { dependencyRiskRule } from "./dependency-risk.js";
 import { destructiveMigrationRule } from "./destructive-migration.js";
 import { disabledSecurityCheckRule } from "./disabled-security-check.js";
@@ -285,6 +286,7 @@ export const defaultRules: Rule[] = [
   defaultSnmpCommunityRule,
   assertAccessCheckRule,
   insecureGitSourceRule,
+  longLivedSignedUrlRule,
   sqlInjectionRule,
   insecureWebConfigRule,
   weakCryptoRule,

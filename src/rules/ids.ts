@@ -130,6 +130,7 @@ export const ruleIds: readonly string[] = [
   "default-snmp-community",
   "assert-access-check",
   "insecure-git-source",
+  "long-lived-signed-url",
   "sql-injection",
   "insecure-web-config",
   "weak-crypto",

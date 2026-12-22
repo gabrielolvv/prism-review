@@ -132,6 +132,7 @@ export const ruleSections: Readonly<Record<string, string>> = {
   "default-snmp-community": "Default SNMP Communities",
   "assert-access-check": "Access Checks Written as Asserts",
   "insecure-git-source": "Unencrypted Git Sources",
+  "long-lived-signed-url": "Long-Lived Signed URLs",
   "sql-injection": "SQL Injection",
   "insecure-web-config": "Insecure Web Configuration",
   "weak-crypto": "Weak Cryptography",
