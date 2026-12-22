@@ -128,6 +128,7 @@ export const ruleSections: Readonly<Record<string, string>> = {
   "remote-debugger-exposed": "Exposed Remote Debuggers",
   "open-file-share": "Open File Shares",
   "privileged-pod-security": "Privileged Pod Security Namespaces",
+  "passwordless-sudo": "Passwordless Sudo in Images",
   "sql-injection": "SQL Injection",
   "insecure-web-config": "Insecure Web Configuration",
   "weak-crypto": "Weak Cryptography",

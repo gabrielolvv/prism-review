@@ -126,6 +126,7 @@ export const ruleIds: readonly string[] = [
   "remote-debugger-exposed",
   "open-file-share",
   "privileged-pod-security",
+  "passwordless-sudo",
   "sql-injection",
   "insecure-web-config",
   "weak-crypto",

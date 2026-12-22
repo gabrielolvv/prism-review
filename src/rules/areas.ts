@@ -154,6 +154,7 @@ export const ruleAreas: Readonly<Record<string, Area>> = {
   "remote-debugger-exposed": "infrastructure",
   "open-file-share": "infrastructure",
   "privileged-pod-security": "infrastructure",
+  "passwordless-sudo": "infrastructure",
   "disabled-security-check": "code",
   "hidden-unicode": "code",
   "blanket-suppression": "code",

@@ -117,6 +117,7 @@ import { mqttAnonymousAccessRule } from "./mqtt-anonymous-access.js";
 import { remoteDebuggerExposedRule } from "./remote-debugger-exposed.js";
 import { openFileShareRule } from "./open-file-share.js";
 import { privilegedPodSecurityRule } from "./privileged-pod-security.js";
+import { passwordlessSudoRule } from "./passwordless-sudo.js";
 import { dependencyRiskRule } from "./dependency-risk.js";
 import { destructiveMigrationRule } from "./destructive-migration.js";
 import { disabledSecurityCheckRule } from "./disabled-security-check.js";
@@ -277,6 +278,7 @@ export const defaultRules: Rule[] = [
   remoteDebuggerExposedRule,
   openFileShareRule,
   privilegedPodSecurityRule,
+  passwordlessSudoRule,
   sqlInjectionRule,
   insecureWebConfigRule,
   weakCryptoRule,
