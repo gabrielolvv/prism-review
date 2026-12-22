@@ -36671,6 +36671,7 @@ var ruleIds = [
   "assert-access-check",
   "insecure-git-source",
   "long-lived-signed-url",
+  "mutable-pending-intent",
   "sql-injection",
   "insecure-web-config",
   "weak-crypto",
@@ -37189,6 +37190,9 @@ var prismConfigSchema = object({
       enabled: boolean2().default(true)
     }).prefault({}),
     longLivedSignedUrl: object({
+      enabled: boolean2().default(true)
+    }).prefault({}),
+    mutablePendingIntent: object({
       enabled: boolean2().default(true)
     }).prefault({}),
     plaintextCredentials: object({
@@ -52188,6 +52192,110 @@ var longLivedSignedUrlRule = {
   }
 };
 
+// src/rules/mutable-pending-intent.ts
+var androidSource = /\.(?:java|kt)$/i;
+var testOrExample2 = /(?:^|[\/_.-])(?:tests?|testing|androidTest|testdata|fixtures?|examples?|samples?|demos?|sample-app|cts|vuln\w*|ctf)(?:[\/_.-]|$)|(?:^|\/)(?:docs?|Cts\w*|(?:sem|open)grep[^/]*|codeql[^/]*)\/|(?:Tests?|Spec)\.(?:java|kt)$/i;
+var commentLine112 = /^\s*(?:\/\/|\*|\/\*)/;
+var pendingIntentCall = /\bPendingIntent\s*\.\s*get(?:Activity|Activities|Service|ForegroundService|Broadcast)(?:AsUser)?\s*\(/;
+var mutableFlag = /\bFLAG_MUTABLE\b/;
+var immutableFlag = /\bFLAG_IMMUTABLE\b/;
+var implicitConstructor = /^(?:new\s+)?Intent\s*\(\s*(?:\)|["'][\w.]+["']\s*\)|[A-Z_][\w.]*ACTION[\w.]*\s*\)|Intent\.ACTION_\w+\s*\))/;
+var explicitIntent = /::class\.java|\.class\b|\bComponentName\b|\.set(?:Class|ClassName|Component|Package)\s*\(|\.(?:component|`package`|package)\s*=|\bIntent\s*\(\s*(?:this|context|ctx|applicationContext|getApplicationContext\(\)|requireContext\(\)|[\w.]*[cC]ontext\b|[A-Z]\w*\.this)\s*,/;
+function intentArgument(statement) {
+  const start = statement.search(pendingIntentCall);
+  if (start < 0) {
+    return void 0;
+  }
+  const args = statement.slice(statement.indexOf("(", start) + 1);
+  const parts = [];
+  let depth = 0;
+  let current = "";
+  for (const character of args) {
+    if (character === "(" || character === "[" || character === "{") {
+      depth++;
+    } else if (character === ")" || character === "]" || character === "}") {
+      if (depth === 0) {
+        break;
+      }
+      depth--;
+    } else if (character === "," && depth === 0) {
+      parts.push(current.trim());
+      current = "";
+      continue;
+    }
+    current += character;
+  }
+  parts.push(current.trim());
+  return parts[2];
+}
+function isImplicit(argument, before2) {
+  if (/^(?:new\s+)?Intent\s*\(/.test(argument)) {
+    return implicitConstructor.test(argument) && !explicitIntent.test(argument);
+  }
+  const name = /^([A-Za-z_]\w*)$/.exec(argument)?.[1];
+  if (name === void 0) {
+    return false;
+  }
+  const definition4 = new RegExp(`\\b${name}\\s*(?::\\s*Intent\\s*)?=\\s*((?:new\\s+)?Intent\\s*\\([^\\n]*)`);
+  const lines = before2.map(({ content }) => content);
+  const index = lines.map((content) => definition4.test(content)).lastIndexOf(true);
+  if (index < 0) {
+    return false;
+  }
+  const constructor = definition4.exec(lines[index] ?? "")?.[1] ?? "";
+  const later = lines.slice(index).join("\n");
+  return implicitConstructor.test(constructor) && !explicitIntent.test(constructor) && !explicitIntent.test(later);
+}
+var mutablePendingIntentRule = {
+  id: "mutable-pending-intent",
+  description: "Flags Android PendingIntents created with `FLAG_MUTABLE` around an implicit Intent, one with no component or package, which any app that receives the PendingIntent can redirect while it runs with your app's identity.",
+  run({ files, config: config3 }) {
+    if (!config3.rules.mutablePendingIntent.enabled) {
+      return [];
+    }
+    const testGlobs = config3.rules.missingTests.testGlobs;
+    return files.flatMap((file) => {
+      if (!androidSource.test(file.path) || file.patch === void 0 || testOrExample2.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob2) => minimatch(file.path, glob2))) {
+        return [];
+      }
+      const lines = patchLines(file.patch);
+      const lineNumbers = [];
+      lines.forEach(({ line, content, added }, index) => {
+        if (!added || commentLine112.test(content) || !pendingIntentCall.test(content)) {
+          return;
+        }
+        const statement = lines.slice(index, index + 6).map((entry3) => entry3.content).join(" ");
+        const call = statement.slice(statement.search(pendingIntentCall));
+        const end = call.indexOf(";") >= 0 ? call.indexOf(";") : call.length;
+        const text2 = call.slice(0, end);
+        if (!mutableFlag.test(text2) || immutableFlag.test(text2)) {
+          return;
+        }
+        const argument = intentArgument(text2);
+        if (argument !== void 0 && isImplicit(argument, lines.slice(Math.max(0, index - 25), index + 1))) {
+          lineNumbers.push(line);
+        }
+      });
+      if (lineNumbers.length === 0) {
+        return [];
+      }
+      const { text, plural } = describeLines(lineNumbers);
+      return [
+        {
+          ruleId: "mutable-pending-intent",
+          title: "Mutable PendingIntent with an implicit Intent",
+          severity: "high",
+          file: file.path,
+          line: lineNumbers[0],
+          lines: lineNumbers,
+          message: `${text} ${plural ? "create mutable PendingIntents" : "creates a mutable PendingIntent"} around an Intent that names no component or package. Any app that gets the PendingIntent, such as through a notification, a widget host, or another app it is handed to, can fill in the target and data, and Android then sends it with your app's identity and permissions, reaching your unexported activities, services, and content providers.`,
+          recommendation: "Use `FLAG_IMMUTABLE` unless the receiver must change the Intent, as with inline reply or bubbles. When it must stay mutable, make the Intent explicit with `setClass`, `setComponent`, or `setPackage` first, so only your own component can receive it."
+        }
+      ];
+    });
+  }
+};
+
 // src/rules/dependency-risk.ts
 var ecosystemHints = [
   [/package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock/, "Node.js"],
@@ -52255,7 +52363,7 @@ var migrationName = /(?:^|\/)versions\/[^/]+$|(?:^|\/)[Vv]?\d[^/]*$/;
 var rollbackFile = /(?:^|[._/-])down\.sql$|(?:^|\/)U\d[^/]*__[^/]*\.sql$/i;
 var rollbackStart = /^\s*(?:def\s+(?:self\.)?down(?:grade)?\b|(?:(?:public|protected|private|internal|override|static|async|export|function|void)\s+)*[Dd]own\s*\(|(?:module\.)?exports\.down\s*=|down\s*:\s*(?:async\s*)?(?:function\b|\()|func\s+(?:[Dd]own\w*|\w*Down\w*)\s*\()|^\s*--\s*(?:\+(?:goose|migrate)\s+down|migrate:down)\b/i;
 var forwardStart = /^\s*(?:def\s+(?:self\.)?(?:up(?:grade)?|change)\b|(?:(?:public|protected|private|internal|override|static|async|export|function|void)\s+)*[Uu]p\s*\(|(?:module\.)?exports\.up\s*=|up\s*:\s*(?:async\s*)?(?:function\b|\()|func\s+(?:[Uu]p\w*|\w*Up\w*)\s*\()|^\s*--\s*(?:\+(?:goose|migrate)\s+up|migrate:up)\b/i;
-var commentLine112 = /^\s*(?:--|#|\/\/|\/\*|\*)/;
+var commentLine113 = /^\s*(?:--|#|\/\/|\/\*|\*)/;
 var operationDefinition = /^\s*(?:class|def|module|raise|throw)\s/;
 var definition3 = /^(\s*)(?:(?:public|protected|private|internal|override|static|async|export|void)\s+)*(?:def\s+(?:self\.)?|function\s+|func\s+(?:\([^)]*\)\s*)?)(\w+)/;
 var destructiveMigrationRule = {
@@ -52313,7 +52421,7 @@ function findChanges(path5, patch) {
     if (sql) {
       ({ code: code4, inBlockComment } = stripSqlComments(content, inBlockComment));
     }
-    if (!added || rollbackIndent !== void 0 || commentLine112.test(code4) || operationDefinition.test(code4)) {
+    if (!added || rollbackIndent !== void 0 || commentLine113.test(code4) || operationDefinition.test(code4)) {
       continue;
     }
     for (const { kind, pattern } of kinds) {
@@ -52410,7 +52518,7 @@ var csrf = {
   ]
 };
 var checks = [tls, token, csrf];
-var commentLine113 = /^\s*(?:#|\/\/|\/\*|\*)/;
+var commentLine114 = /^\s*(?:#|\/\/|\/\*|\*)/;
 var importLine2 = /^\s*(?:from\s+[\w.]+\s+import|import)\b/;
 var definitionLine3 = /^\s*(?:func\s|(?:(?:public|protected|private|internal|abstract|final|static|sealed|open|data)\s+)*(?:class|interface|enum|record|object)\s+\w)/;
 var documentation77 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
@@ -52427,7 +52535,7 @@ var disabledSecurityCheckRule = {
         return [];
       }
       const found = addedLines(file.patch).flatMap(
-        ({ line, content }) => commentLine113.test(content) || importLine2.test(content) || definitionLine3.test(content) ? [] : checksIn(content).map((check) => ({ line, check }))
+        ({ line, content }) => commentLine114.test(content) || importLine2.test(content) || definitionLine3.test(content) ? [] : checksIn(content).map((check) => ({ line, check }))
       );
       if (found.length === 0) {
         return [];
@@ -54223,7 +54331,7 @@ var kinds2 = [
 var capabilityKind = kinds2[1];
 var capabilityItem = /^\s*-\s*["']?(?:CAP_)?(?:ALL|SYS_ADMIN)["']?\s*(?:#.*)?$/;
 var mappingKey = /^\s*([\w-]+)\s*:\s*(?:#.*)?$/;
-var commentLine114 = /^\s*#/;
+var commentLine115 = /^\s*#/;
 var documentation78 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var privilegedContainerRule = {
   id: "privileged-container",
@@ -54267,7 +54375,7 @@ function findSettings2(patch) {
     if (startsHunk) {
       listKey2 = "";
     }
-    if (commentLine114.test(content)) {
+    if (commentLine115.test(content)) {
       continue;
     }
     const key3 = mappingKey.exec(content)?.[1];
@@ -54301,7 +54409,7 @@ var labels20 = {
 };
 var dockerfile = /(?:^|\/)(?:(?:Dockerfile|Containerfile)(?:\.[\w.-]{1,100})?|[\w.-]{1,100}\.(?:dockerfile|containerfile))$/i;
 var instruction = /^\s*([A-Za-z]{2,11})\s+(.*)$/;
-var commentLine115 = /^\s*#/;
+var commentLine116 = /^\s*#/;
 var secretWords3 = /* @__PURE__ */ new Set(["password", "passwd", "secret", "token", "apikey", "credential", "credentials"]);
 var secretPairs3 = [
   ["api", "key"],
@@ -54377,7 +54485,7 @@ function readInstructions(patch) {
     if (startsHunk) {
       current = void 0;
     }
-    if (commentLine115.test(content)) {
+    if (commentLine116.test(content)) {
       continue;
     }
     const continues = /\\\s*$/.test(content);
@@ -54467,7 +54575,7 @@ var settings29 = [
   }
 ];
 var allowsEverything = settings29[0];
-var commentLine116 = /^\s*(?:#|\/\/)/;
+var commentLine117 = /^\s*(?:#|\/\/)/;
 var effect2 = /\b[Ee]ffect["']?\s*[=:]\s*["']?(Allow|Deny)\b/;
 var statementReach = 15;
 var insecureInfrastructureRule = {
@@ -54508,7 +54616,7 @@ var insecureInfrastructureRule = {
 function findSettings3(lines, terraform2) {
   const found = [];
   for (const [index, { line, content, added }] of lines.entries()) {
-    if (!added || commentLine116.test(content)) {
+    if (!added || commentLine117.test(content)) {
       continue;
     }
     for (const setting of settings29) {
@@ -54567,7 +54675,7 @@ var wildcard = /^["']?\*["']?$/;
 var clusterAdmin2 = /^\s*name\s*:\s*["']?cluster-admin["']?\s*(?:#.*)?$/;
 var everyone = /^\s*(?:-\s+)?name\s*:\s*["']?system:(?:anonymous|unauthenticated|authenticated)["']?\s*(?:#.*)?$/;
 var escalationVerbs = /* @__PURE__ */ new Set(["escalate", "bind", "impersonate"]);
-var commentLine117 = /^\s*#/;
+var commentLine118 = /^\s*#/;
 var kubernetesRbacRule = {
   id: "kubernetes-rbac",
   description: "Flags Kubernetes RBAC that binds cluster-admin, grants roles to everyone, or allows every verb or resource.",
@@ -54616,7 +54724,7 @@ function findGrants(patch) {
     if (startsHunk) {
       key3 = void 0;
     }
-    if (commentLine117.test(content) || content.trim() === "") {
+    if (commentLine118.test(content) || content.trim() === "") {
       continue;
     }
     const indent = content.length - content.trimStart().length;
@@ -54671,7 +54779,7 @@ var dockerChmod = /--chmod=([0-7]{1,4}|[ugoa+=,\-rwxXst]{1,50})(?=\s|$)/g;
 var chmodCall = /\b(?:chmod|Chmod|chmodSync|lchmod|fchmod)\s*\(\s*[^,()]{1,300},\s*(0o?[0-7]{3,4})\b/g;
 var shellUmask = /(?:^|[\s;&|(])umask\s+(0{0,4}[0-7]{1,4})(?=\s|$|[;&|)])/g;
 var umaskCall = /\b(?:umask|Umask)\s*\(\s*(0o?[0-7]{0,4}|0)\s*\)/g;
-var commentLine118 = /^\s*(?:#|\/\/|\*|REM\b|::)/i;
+var commentLine119 = /^\s*(?:#|\/\/|\*|REM\b|::)/i;
 var documentation80 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var filePermissionsRule = {
   id: "file-permissions",
@@ -54686,7 +54794,7 @@ var filePermissionsRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine118.test(content) ? kindsIn(content).map((kind) => ({ line, kind })) : []
+        ({ line, content, added }) => added && !commentLine119.test(content) ? kindsIn(content).map((kind) => ({ line, kind })) : []
       );
       if (found.length === 0) {
         return [];
@@ -54782,7 +54890,7 @@ var weakHash = /\bhashlib\.(?:md5|sha1)\s*\(|\bhashlib\.new\(\s*["'](?:md5|sha1)
 var brokenCipher = /\bcreateCipher(?:iv)?\(\s*["'](?:des|des-ede3?|des3|rc4|rc2|bf|blowfish)(?:-[\w-]{1,20})?["']|\bCipher\.getInstance\(\s*"(?:DES|DESede|TripleDES|RC4|ARCFOUR|RC2|Blowfish)\b|\b(?:DES|DES3|ARC4|ARC2|Blowfish)\.new\(|\b(?:des\.New(?:TripleDES)?Cipher|rc4\.NewCipher)\(|\b(?:DES|TripleDES|RC2)\.Create\(/;
 var ecbMode = /\bMODE_ECB\b|(?<!RSA)\/ECB\/|\bcreateCipher(?:iv)?\(\s*["'][\w-]{1,30}-ecb["']|\bCipher\.getInstance\(\s*"AES"\s*\)|\bCipherMode\.ECB\b|\bmodes\.ECB\(/;
 var weakRandom = /\bMath\.random\(\)|\brandom\.(?:random|randint|randrange|choice|choices|sample|getrandbits)\(|\brand\(\)|\bmt_rand\(/;
-var commentLine119 = /^\s*(?:#|\/\/|\*|--)/;
+var commentLine120 = /^\s*(?:#|\/\/|\*|--)/;
 var minified = /\.min\.(?:js|mjs|cjs)$/i;
 var maxLineLength72 = 500;
 var documentation81 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
@@ -54799,7 +54907,7 @@ var weakCryptoRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine119.test(content) && content.length <= maxLineLength72 ? kindsIn2(content).map((kind) => ({ line, kind })) : []
+        ({ line, content, added }) => added && !commentLine120.test(content) && content.length <= maxLineLength72 ? kindsIn2(content).map((kind) => ({ line, kind })) : []
       );
       if (found.length === 0) {
         return [];
@@ -54858,7 +54966,7 @@ var settings30 = [
   // Nokogiri and libxml-ruby.
   /\bconfig\.(?:noent|dtdload)\b|\b(?:ParseOptions|Options)::(?:NOENT|DTDLOAD)\b/
 ];
-var commentLine120 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine121 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation82 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var xmlExternalEntitiesRule = {
   id: "xml-external-entities",
@@ -54873,7 +54981,7 @@ var xmlExternalEntitiesRule = {
         return [];
       }
       const lines = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine120.test(content) && settings30.some((pattern) => pattern.test(content)) ? [line] : []
+        ({ line, content, added }) => added && !commentLine121.test(content) && settings30.some((pattern) => pattern.test(content)) ? [line] : []
       );
       if (lines.length === 0) {
         return [];
@@ -54922,7 +55030,7 @@ var patterns = [
 var digest = /\bcreate(?:Hash|Hmac)\b|\bhmac\b|\.digest\s*\(/i;
 var allFields = /^\s*fields\s*=\s*["']__all__["']/;
 var filterSet = /\bFilterSet\b|(?:^|\/)filters?\.py$/;
-var commentLine121 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine122 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation83 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var massAssignmentRule = {
   id: "mass-assignment",
@@ -54939,7 +55047,7 @@ var massAssignmentRule = {
       const lines = patchLines(file.patch);
       const filters = filterSet.test(file.path) || lines.some(({ content }) => filterSet.test(content));
       const found = lines.flatMap(({ line, content, added }) => {
-        if (!added || commentLine121.test(content)) {
+        if (!added || commentLine122.test(content)) {
           return [];
         }
         const kinds3 = patterns.filter(([kind, pattern]) => pattern.test(content) && !(kind === "whole-request" && digest.test(content))).map(([kind]) => kind);
@@ -55195,7 +55303,7 @@ var languages8 = [
     )
   }
 ];
-var commentLine122 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine123 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation84 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var minified2 = /\.min\.(?:js|mjs|cjs)$/i;
 var maxLineLength73 = 1e3;
@@ -55213,7 +55321,7 @@ var redosRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(({ line, content, added }) => {
-        if (!added || commentLine122.test(content) || content.length > maxLineLength73) {
+        if (!added || commentLine123.test(content) || content.length > maxLineLength73) {
           return [];
         }
         const group = language.find(content).map(({ pattern, raw }) => ambiguousGroup(raw ? pattern : unescapeString(pattern))).find((match2) => match2 !== void 0);
@@ -55266,7 +55374,7 @@ var patterns2 = [
   // `iex (iwr ...)`, `iex ((New-Object Net.WebClient).DownloadString(...))`
   new RegExp(String.raw`\b(?:iex|Invoke-Expression)\s*\(+\s*(?:New-Object\b[^)]{0,200}\)\.)?${downloader}\b`, "i")
 ];
-var commentLine123 = /^\s*(?:#|\/\/|REM\b|::)/i;
+var commentLine124 = /^\s*(?:#|\/\/|REM\b|::)/i;
 var documentation85 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var firstUrl2 = /\b(https?):\/\/([^\s"'|)/:\\]+)/i;
 var remoteScriptRule = {
@@ -55330,7 +55438,7 @@ function commands3(patch) {
     if (startsHunk) {
       flush();
     }
-    if (commentLine123.test(content)) {
+    if (commentLine124.test(content)) {
       continue;
     }
     const continues = /\\\s*$/.test(content);
@@ -56084,7 +56192,7 @@ var languageStrings = [
   [/\.php$/i, /"[^"]*\$[a-zA-Z_]|"\s*\.\s*\$|\$\w+\s*\.\s*"/],
   [/\.cs$/i, /\$@?"[^"]*\{/]
 ];
-var commentLine124 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine125 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation88 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var sqlInjectionRule = {
   id: "sql-injection",
@@ -56126,7 +56234,7 @@ function findBuiltSql(patch, patterns3) {
     if (startsHunk) {
       pendingCall = void 0;
     }
-    if (commentLine124.test(content)) {
+    if (commentLine125.test(content)) {
       continue;
     }
     const call = sqlCall.exec(content) ?? sqlVariable.exec(content);
@@ -56357,6 +56465,7 @@ var defaultRules = [
   assertAccessCheckRule,
   insecureGitSourceRule,
   longLivedSignedUrlRule,
+  mutablePendingIntentRule,
   sqlInjectionRule,
   insecureWebConfigRule,
   weakCryptoRule,
@@ -56860,6 +56969,7 @@ var ruleAreas = {
   "assert-access-check": "code",
   "insecure-git-source": "supply-chain",
   "long-lived-signed-url": "secrets",
+  "mutable-pending-intent": "code",
   "disabled-security-check": "code",
   "hidden-unicode": "code",
   "blanket-suppression": "code",
@@ -57023,6 +57133,7 @@ var ruleQuestions = {
   "assert-access-check": "Does this access check still run in production builds, or should it raise an error instead of asserting?",
   "insecure-git-source": "Can this Git URL use https:// or ssh:// instead?",
   "long-lived-signed-url": "Could this link be signed for minutes, each time a user asks for it?",
+  "mutable-pending-intent": "Can this PendingIntent be immutable, or its Intent name the component it goes to?",
   "disabled-security-check": "Is turning off each security check intended, and limited to where it is needed?",
   "hidden-unicode": "Do the lines with hidden characters do what they appear to do?",
   "blanket-suppression": "Can the blanket suppressions name the rules they skip?",
@@ -57190,6 +57301,7 @@ var ruleSections = {
   "assert-access-check": "Access Checks Written as Asserts",
   "insecure-git-source": "Unencrypted Git Sources",
   "long-lived-signed-url": "Long-Lived Signed URLs",
+  "mutable-pending-intent": "Mutable PendingIntents",
   "sql-injection": "SQL Injection",
   "insecure-web-config": "Insecure Web Configuration",
   "weak-crypto": "Weak Cryptography",
