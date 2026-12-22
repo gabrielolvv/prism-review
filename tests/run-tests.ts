@@ -1182,6 +1182,12 @@ import {
   testSupabaseMissingRlsSkipsOtherProjectsAndCanBeDisabled
 } from "./unit/supabase-missing-rls.test.js";
 import {
+  testDefaultCredentialsReadsEachForm,
+  testDefaultCredentialsReportsOneFindingPerFile,
+  testDefaultCredentialsSkipsRealAndReferencedPasswords,
+  testDefaultCredentialsSkipsDevelopmentAndCanBeDisabled
+} from "./unit/default-credentials.test.js";
+import {
   testConfigChangeReportsExtendedFiles,
   testParseExtendsReadsBothForms,
   testResolveConfigLimitsTheDepth,
@@ -2018,6 +2024,10 @@ const tests: Array<[string, Test]> = [
   ["supabase-missing-rls reads each form", testSupabaseMissingRlsReadsEachForm],
   ["supabase-missing-rls skips protected objects", testSupabaseMissingRlsSkipsProtectedObjects],
   ["supabase-missing-rls skips other projects and can be disabled", testSupabaseMissingRlsSkipsOtherProjectsAndCanBeDisabled],
+  ["default-credentials reports one finding per file", testDefaultCredentialsReportsOneFindingPerFile],
+  ["default-credentials reads each form", testDefaultCredentialsReadsEachForm],
+  ["default-credentials skips real and referenced passwords", testDefaultCredentialsSkipsRealAndReferencedPasswords],
+  ["default-credentials skips development and can be disabled", testDefaultCredentialsSkipsDevelopmentAndCanBeDisabled],
   ["text output lists findings by severity", testRenderTextListsFindingsBySeverity],
   ["text output shows info findings when asked", testRenderTextShowsInfoFindingsWhenAsked],
   ["text output is colored only when asked", testRenderTextColorsOnlyWhenAsked],
