@@ -210,6 +210,7 @@ This roadmap is intentionally staged so the project grows like a real developer 
 - Self-hosted Docker, npm, Python, and Helm registries that let anyone publish (0.185.0).
 - EKS service account roles that any pod in the cluster or a namespace can assume (0.186.0).
 - Google Cloud Workload Identity pools that trust every repository on a shared CI service (0.187.0).
+- WebViews that let local pages read other files and origins (0.188.0).
 
 ## Later
 
