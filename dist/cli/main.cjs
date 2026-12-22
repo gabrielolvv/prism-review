@@ -36923,7 +36923,7 @@ severity: {}
 `;
 
 // src/cli/version.ts
-var version3 = true ? "0.178.0" : "development";
+var version3 = true ? "0.179.0" : "development";
 
 // src/cli/main.ts
 var usage = [
