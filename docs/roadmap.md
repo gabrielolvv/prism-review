@@ -208,6 +208,7 @@ This roadmap is intentionally staged so the project grows like a real developer 
 - Services deployed with their default passwords, such as Grafana's `admin` and MinIO's `minioadmin` (0.183.0).
 - Hasura, PostgREST, mongo-express, pgweb, and phpMyAdmin deployed without a login (0.184.0).
 - Self-hosted Docker, npm, Python, and Helm registries that let anyone publish (0.185.0).
+- EKS service account roles that any pod in the cluster or a namespace can assume (0.186.0).
 
 ## Later
 
