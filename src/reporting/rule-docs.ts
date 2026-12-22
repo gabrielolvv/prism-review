@@ -135,6 +135,7 @@ export const ruleSections: Readonly<Record<string, string>> = {
   "long-lived-signed-url": "Long-Lived Signed URLs",
   "mutable-pending-intent": "Mutable PendingIntents",
   "supabase-missing-rls": "Supabase Tables Without Row Level Security",
+  "default-credentials": "Default Passwords",
   "sql-injection": "SQL Injection",
   "insecure-web-config": "Insecure Web Configuration",
   "weak-crypto": "Weak Cryptography",

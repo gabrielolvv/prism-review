@@ -156,6 +156,7 @@ export const ruleQuestions: Readonly<Record<string, string>> = {
   "long-lived-signed-url": "Could this link be signed for minutes, each time a user asks for it?",
   "mutable-pending-intent": "Can this PendingIntent be immutable, or its Intent name the component it goes to?",
   "supabase-missing-rls": "Does this table have row level security and a policy for each role that may use it?",
+  "default-credentials": "Does each deployment get its own random password from a secret store?",
   "disabled-security-check": "Is turning off each security check intended, and limited to where it is needed?",
   "hidden-unicode": "Do the lines with hidden characters do what they appear to do?",
   "blanket-suppression": "Can the blanket suppressions name the rules they skip?",
