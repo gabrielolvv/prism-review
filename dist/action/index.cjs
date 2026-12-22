@@ -36667,6 +36667,7 @@ var ruleIds = [
   "open-file-share",
   "privileged-pod-security",
   "passwordless-sudo",
+  "default-snmp-community",
   "sql-injection",
   "insecure-web-config",
   "weak-crypto",
@@ -37173,6 +37174,9 @@ var prismConfigSchema = object({
       enabled: boolean2().default(true)
     }).prefault({}),
     passwordlessSudo: object({
+      enabled: boolean2().default(true)
+    }).prefault({}),
+    defaultSnmpCommunity: object({
       enabled: boolean2().default(true)
     }).prefault({}),
     plaintextCredentials: object({
@@ -50310,8 +50314,8 @@ var productionSourceMapRule = {
     }
     const testGlobs = config3.rules.missingTests.testGlobs;
     return files.flatMap((file) => {
-      const configFile6 = [nextConfig2, vueConfig, viteConfig, nuxtConfig, webpackConfig, angularConfig, environmentFile2].some((pattern) => pattern.test(file.path));
-      if (!configFile6 || file.patch === void 0 || /(?:^|\/)node_modules\//.test(file.path) || ciOrTestSetup23.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob2) => minimatch(file.path, glob2))) {
+      const configFile7 = [nextConfig2, vueConfig, viteConfig, nuxtConfig, webpackConfig, angularConfig, environmentFile2].some((pattern) => pattern.test(file.path));
+      if (!configFile7 || file.patch === void 0 || /(?:^|\/)node_modules\//.test(file.path) || ciOrTestSetup23.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob2) => minimatch(file.path, glob2))) {
         return [];
       }
       const found = settings27(file.path, patchLines(file.patch));
@@ -51822,6 +51826,85 @@ var passwordlessSudoRule = {
   }
 };
 
+// src/rules/default-snmp-community.ts
+var configFile6 = /\.(?:conf|cfg|j2|tpl|txt|ios|cisco|ya?ml|sh|bash)$|(?:^|\/)(?:snmpd\.conf[^/]*|Dockerfile[^/]*|Containerfile|[^/]*\.dockerfile)$/i;
+var ciOrTestSetup38 = /(?:^|[\/_.-])(?:e2e|integ\w*|tests?|testdata|fixtures?|examples?|samples?|demos?|mocks?|ctf|labs?|vulhub)(?:[\/_.-]|$)|(?:^|\/)(?:hack|docs?|man|exploits?|exploit-?db|0day[^/]*|red-?team|pentest\w*|payloads?)\//i;
+var lookup2 = /^\s*-?\s*regexp\s*:|\bgrep\b/;
+var commentLine108 = /^\s*(?:#|!|\/\/|;)/;
+var defaultCommunity = "(public|private|community|secret|admin|manager|cisco|snmp|default|monitor|read|write)";
+var netSnmp = new RegExp(`(?:^|[\\s"'>])(rw|ro)community6?\\s+${defaultCommunity}\\b(?:\\s+([^\\s"'#]+))?`, "i");
+var com2sec = new RegExp(`(?:^|[\\s"'>])com2sec6?\\s+\\S+\\s+(\\S+)\\s+${defaultCommunity}\\b`, "i");
+var ios2 = new RegExp(`(?:^|[\\s"'>-])snmp-server\\s+community\\s+${defaultCommunity}\\s+(RO|RW)\\b(?:\\s+(\\S+))?`, "i");
+var anySource = /^(?:default|0\.0\.0\.0(?:\/0)?|::(?:\/0)?|any|\*)$/i;
+function communities(content) {
+  const agent = netSnmp.exec(content);
+  if (agent !== null) {
+    const source2 = agent[3];
+    if (source2 !== void 0 && !anySource.test(source2) && !source2.startsWith("-")) {
+      return void 0;
+    }
+    return { line: 0, write: agent[1]?.toLowerCase() === "rw", community: agent[2] ?? "" };
+  }
+  const mapped = com2sec.exec(content);
+  if (mapped !== null) {
+    return anySource.test(mapped[1] ?? "") ? { line: 0, write: false, community: mapped[2] ?? "" } : void 0;
+  }
+  const device = ios2.exec(content);
+  if (device !== null) {
+    const write = device[2]?.toUpperCase() === "RW";
+    if (device[3] !== void 0 && !write) {
+      return void 0;
+    }
+    return { line: 0, write, community: device[1] ?? "" };
+  }
+  return void 0;
+}
+var defaultSnmpCommunityRule = {
+  id: "default-snmp-community",
+  description: "Flags SNMP agents and network devices set up with a default community string, such as `public` or `private`, in net-snmp's `rocommunity`, `rwcommunity`, and `com2sec`, and in `snmp-server community`, high when it allows writes.",
+  run({ files, config: config3 }) {
+    if (!config3.rules.defaultSnmpCommunity.enabled) {
+      return [];
+    }
+    const testGlobs = config3.rules.missingTests.testGlobs;
+    return files.flatMap((file) => {
+      if (!configFile6.test(file.path) || file.patch === void 0 || ciOrTestSetup38.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob2) => minimatch(file.path, glob2))) {
+        return [];
+      }
+      const found = [];
+      for (const { line, content, added } of patchLines(file.patch)) {
+        if (!added || commentLine108.test(content) || lookup2.test(content)) {
+          continue;
+        }
+        const result = communities(content);
+        if (result !== void 0) {
+          found.push({ ...result, line });
+        }
+      }
+      if (found.length === 0) {
+        return [];
+      }
+      const lineNumbers = [...new Set(found.map(({ line }) => line))].sort((left, right) => left - right);
+      const { text, plural } = describeLines(lineNumbers);
+      const write = found.some((entry3) => entry3.write);
+      const unique2 = [...new Set(found.map(({ community }) => `\`${community.toLowerCase()}\``))];
+      const names2 = `${unique2.length > 1 ? "communities" : "community"} ${unique2.join(" and ")}`;
+      return [
+        {
+          ruleId: "default-snmp-community",
+          title: "Default SNMP community string",
+          severity: write ? "high" : "warning",
+          file: file.path,
+          line: lineNumbers[0],
+          lines: lineNumbers,
+          message: `${text} ${plural ? "set up" : "sets up"} SNMP with the ${names2}, which scanners try first. SNMP v1 and v2c use the community as their only password and send it in clear text, so anyone who can reach the agent can ${write ? "change the device's settings, such as its routes, interfaces, and configuration, as well as read" : "read"} its interfaces, routes, processes, installed software, and often user names.`,
+          recommendation: "Use SNMPv3 with a user, `authPriv`, SHA authentication, and AES encryption instead of communities. If you must keep v2c, use a long random community kept in a secret store, allow reads only, and limit it to your monitoring hosts with a source address or an access list."
+        }
+      ];
+    });
+  }
+};
+
 // src/rules/dependency-risk.ts
 var ecosystemHints = [
   [/package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock/, "Node.js"],
@@ -51889,7 +51972,7 @@ var migrationName = /(?:^|\/)versions\/[^/]+$|(?:^|\/)[Vv]?\d[^/]*$/;
 var rollbackFile = /(?:^|[._/-])down\.sql$|(?:^|\/)U\d[^/]*__[^/]*\.sql$/i;
 var rollbackStart = /^\s*(?:def\s+(?:self\.)?down(?:grade)?\b|(?:(?:public|protected|private|internal|override|static|async|export|function|void)\s+)*[Dd]own\s*\(|(?:module\.)?exports\.down\s*=|down\s*:\s*(?:async\s*)?(?:function\b|\()|func\s+(?:[Dd]own\w*|\w*Down\w*)\s*\()|^\s*--\s*(?:\+(?:goose|migrate)\s+down|migrate:down)\b/i;
 var forwardStart = /^\s*(?:def\s+(?:self\.)?(?:up(?:grade)?|change)\b|(?:(?:public|protected|private|internal|override|static|async|export|function|void)\s+)*[Uu]p\s*\(|(?:module\.)?exports\.up\s*=|up\s*:\s*(?:async\s*)?(?:function\b|\()|func\s+(?:[Uu]p\w*|\w*Up\w*)\s*\()|^\s*--\s*(?:\+(?:goose|migrate)\s+up|migrate:up)\b/i;
-var commentLine108 = /^\s*(?:--|#|\/\/|\/\*|\*)/;
+var commentLine109 = /^\s*(?:--|#|\/\/|\/\*|\*)/;
 var operationDefinition = /^\s*(?:class|def|module|raise|throw)\s/;
 var definition3 = /^(\s*)(?:(?:public|protected|private|internal|override|static|async|export|void)\s+)*(?:def\s+(?:self\.)?|function\s+|func\s+(?:\([^)]*\)\s*)?)(\w+)/;
 var destructiveMigrationRule = {
@@ -51947,7 +52030,7 @@ function findChanges(path5, patch) {
     if (sql) {
       ({ code: code4, inBlockComment } = stripSqlComments(content, inBlockComment));
     }
-    if (!added || rollbackIndent !== void 0 || commentLine108.test(code4) || operationDefinition.test(code4)) {
+    if (!added || rollbackIndent !== void 0 || commentLine109.test(code4) || operationDefinition.test(code4)) {
       continue;
     }
     for (const { kind, pattern } of kinds) {
@@ -52044,7 +52127,7 @@ var csrf = {
   ]
 };
 var checks = [tls, token, csrf];
-var commentLine109 = /^\s*(?:#|\/\/|\/\*|\*)/;
+var commentLine110 = /^\s*(?:#|\/\/|\/\*|\*)/;
 var importLine2 = /^\s*(?:from\s+[\w.]+\s+import|import)\b/;
 var definitionLine3 = /^\s*(?:func\s|(?:(?:public|protected|private|internal|abstract|final|static|sealed|open|data)\s+)*(?:class|interface|enum|record|object)\s+\w)/;
 var documentation77 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
@@ -52061,7 +52144,7 @@ var disabledSecurityCheckRule = {
         return [];
       }
       const found = addedLines(file.patch).flatMap(
-        ({ line, content }) => commentLine109.test(content) || importLine2.test(content) || definitionLine3.test(content) ? [] : checksIn(content).map((check) => ({ line, check }))
+        ({ line, content }) => commentLine110.test(content) || importLine2.test(content) || definitionLine3.test(content) ? [] : checksIn(content).map((check) => ({ line, check }))
       );
       if (found.length === 0) {
         return [];
@@ -53857,7 +53940,7 @@ var kinds2 = [
 var capabilityKind = kinds2[1];
 var capabilityItem = /^\s*-\s*["']?(?:CAP_)?(?:ALL|SYS_ADMIN)["']?\s*(?:#.*)?$/;
 var mappingKey = /^\s*([\w-]+)\s*:\s*(?:#.*)?$/;
-var commentLine110 = /^\s*#/;
+var commentLine111 = /^\s*#/;
 var documentation78 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var privilegedContainerRule = {
   id: "privileged-container",
@@ -53901,7 +53984,7 @@ function findSettings2(patch) {
     if (startsHunk) {
       listKey2 = "";
     }
-    if (commentLine110.test(content)) {
+    if (commentLine111.test(content)) {
       continue;
     }
     const key3 = mappingKey.exec(content)?.[1];
@@ -53935,7 +54018,7 @@ var labels20 = {
 };
 var dockerfile = /(?:^|\/)(?:(?:Dockerfile|Containerfile)(?:\.[\w.-]{1,100})?|[\w.-]{1,100}\.(?:dockerfile|containerfile))$/i;
 var instruction = /^\s*([A-Za-z]{2,11})\s+(.*)$/;
-var commentLine111 = /^\s*#/;
+var commentLine112 = /^\s*#/;
 var secretWords3 = /* @__PURE__ */ new Set(["password", "passwd", "secret", "token", "apikey", "credential", "credentials"]);
 var secretPairs3 = [
   ["api", "key"],
@@ -54011,7 +54094,7 @@ function readInstructions(patch) {
     if (startsHunk) {
       current = void 0;
     }
-    if (commentLine111.test(content)) {
+    if (commentLine112.test(content)) {
       continue;
     }
     const continues = /\\\s*$/.test(content);
@@ -54101,7 +54184,7 @@ var settings29 = [
   }
 ];
 var allowsEverything = settings29[0];
-var commentLine112 = /^\s*(?:#|\/\/)/;
+var commentLine113 = /^\s*(?:#|\/\/)/;
 var effect2 = /\b[Ee]ffect["']?\s*[=:]\s*["']?(Allow|Deny)\b/;
 var statementReach = 15;
 var insecureInfrastructureRule = {
@@ -54142,7 +54225,7 @@ var insecureInfrastructureRule = {
 function findSettings3(lines, terraform2) {
   const found = [];
   for (const [index, { line, content, added }] of lines.entries()) {
-    if (!added || commentLine112.test(content)) {
+    if (!added || commentLine113.test(content)) {
       continue;
     }
     for (const setting of settings29) {
@@ -54201,7 +54284,7 @@ var wildcard = /^["']?\*["']?$/;
 var clusterAdmin2 = /^\s*name\s*:\s*["']?cluster-admin["']?\s*(?:#.*)?$/;
 var everyone = /^\s*(?:-\s+)?name\s*:\s*["']?system:(?:anonymous|unauthenticated|authenticated)["']?\s*(?:#.*)?$/;
 var escalationVerbs = /* @__PURE__ */ new Set(["escalate", "bind", "impersonate"]);
-var commentLine113 = /^\s*#/;
+var commentLine114 = /^\s*#/;
 var kubernetesRbacRule = {
   id: "kubernetes-rbac",
   description: "Flags Kubernetes RBAC that binds cluster-admin, grants roles to everyone, or allows every verb or resource.",
@@ -54250,7 +54333,7 @@ function findGrants(patch) {
     if (startsHunk) {
       key3 = void 0;
     }
-    if (commentLine113.test(content) || content.trim() === "") {
+    if (commentLine114.test(content) || content.trim() === "") {
       continue;
     }
     const indent = content.length - content.trimStart().length;
@@ -54305,7 +54388,7 @@ var dockerChmod = /--chmod=([0-7]{1,4}|[ugoa+=,\-rwxXst]{1,50})(?=\s|$)/g;
 var chmodCall = /\b(?:chmod|Chmod|chmodSync|lchmod|fchmod)\s*\(\s*[^,()]{1,300},\s*(0o?[0-7]{3,4})\b/g;
 var shellUmask = /(?:^|[\s;&|(])umask\s+(0{0,4}[0-7]{1,4})(?=\s|$|[;&|)])/g;
 var umaskCall = /\b(?:umask|Umask)\s*\(\s*(0o?[0-7]{0,4}|0)\s*\)/g;
-var commentLine114 = /^\s*(?:#|\/\/|\*|REM\b|::)/i;
+var commentLine115 = /^\s*(?:#|\/\/|\*|REM\b|::)/i;
 var documentation80 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var filePermissionsRule = {
   id: "file-permissions",
@@ -54320,7 +54403,7 @@ var filePermissionsRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine114.test(content) ? kindsIn(content).map((kind) => ({ line, kind })) : []
+        ({ line, content, added }) => added && !commentLine115.test(content) ? kindsIn(content).map((kind) => ({ line, kind })) : []
       );
       if (found.length === 0) {
         return [];
@@ -54416,7 +54499,7 @@ var weakHash = /\bhashlib\.(?:md5|sha1)\s*\(|\bhashlib\.new\(\s*["'](?:md5|sha1)
 var brokenCipher = /\bcreateCipher(?:iv)?\(\s*["'](?:des|des-ede3?|des3|rc4|rc2|bf|blowfish)(?:-[\w-]{1,20})?["']|\bCipher\.getInstance\(\s*"(?:DES|DESede|TripleDES|RC4|ARCFOUR|RC2|Blowfish)\b|\b(?:DES|DES3|ARC4|ARC2|Blowfish)\.new\(|\b(?:des\.New(?:TripleDES)?Cipher|rc4\.NewCipher)\(|\b(?:DES|TripleDES|RC2)\.Create\(/;
 var ecbMode = /\bMODE_ECB\b|(?<!RSA)\/ECB\/|\bcreateCipher(?:iv)?\(\s*["'][\w-]{1,30}-ecb["']|\bCipher\.getInstance\(\s*"AES"\s*\)|\bCipherMode\.ECB\b|\bmodes\.ECB\(/;
 var weakRandom = /\bMath\.random\(\)|\brandom\.(?:random|randint|randrange|choice|choices|sample|getrandbits)\(|\brand\(\)|\bmt_rand\(/;
-var commentLine115 = /^\s*(?:#|\/\/|\*|--)/;
+var commentLine116 = /^\s*(?:#|\/\/|\*|--)/;
 var minified = /\.min\.(?:js|mjs|cjs)$/i;
 var maxLineLength72 = 500;
 var documentation81 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
@@ -54433,7 +54516,7 @@ var weakCryptoRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine115.test(content) && content.length <= maxLineLength72 ? kindsIn2(content).map((kind) => ({ line, kind })) : []
+        ({ line, content, added }) => added && !commentLine116.test(content) && content.length <= maxLineLength72 ? kindsIn2(content).map((kind) => ({ line, kind })) : []
       );
       if (found.length === 0) {
         return [];
@@ -54492,7 +54575,7 @@ var settings30 = [
   // Nokogiri and libxml-ruby.
   /\bconfig\.(?:noent|dtdload)\b|\b(?:ParseOptions|Options)::(?:NOENT|DTDLOAD)\b/
 ];
-var commentLine116 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine117 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation82 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var xmlExternalEntitiesRule = {
   id: "xml-external-entities",
@@ -54507,7 +54590,7 @@ var xmlExternalEntitiesRule = {
         return [];
       }
       const lines = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine116.test(content) && settings30.some((pattern) => pattern.test(content)) ? [line] : []
+        ({ line, content, added }) => added && !commentLine117.test(content) && settings30.some((pattern) => pattern.test(content)) ? [line] : []
       );
       if (lines.length === 0) {
         return [];
@@ -54556,7 +54639,7 @@ var patterns = [
 var digest = /\bcreate(?:Hash|Hmac)\b|\bhmac\b|\.digest\s*\(/i;
 var allFields = /^\s*fields\s*=\s*["']__all__["']/;
 var filterSet = /\bFilterSet\b|(?:^|\/)filters?\.py$/;
-var commentLine117 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine118 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation83 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var massAssignmentRule = {
   id: "mass-assignment",
@@ -54573,7 +54656,7 @@ var massAssignmentRule = {
       const lines = patchLines(file.patch);
       const filters = filterSet.test(file.path) || lines.some(({ content }) => filterSet.test(content));
       const found = lines.flatMap(({ line, content, added }) => {
-        if (!added || commentLine117.test(content)) {
+        if (!added || commentLine118.test(content)) {
           return [];
         }
         const kinds3 = patterns.filter(([kind, pattern]) => pattern.test(content) && !(kind === "whole-request" && digest.test(content))).map(([kind]) => kind);
@@ -54829,7 +54912,7 @@ var languages7 = [
     )
   }
 ];
-var commentLine118 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine119 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation84 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var minified2 = /\.min\.(?:js|mjs|cjs)$/i;
 var maxLineLength73 = 1e3;
@@ -54847,7 +54930,7 @@ var redosRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(({ line, content, added }) => {
-        if (!added || commentLine118.test(content) || content.length > maxLineLength73) {
+        if (!added || commentLine119.test(content) || content.length > maxLineLength73) {
           return [];
         }
         const group = language.find(content).map(({ pattern, raw }) => ambiguousGroup(raw ? pattern : unescapeString(pattern))).find((match2) => match2 !== void 0);
@@ -54900,7 +54983,7 @@ var patterns2 = [
   // `iex (iwr ...)`, `iex ((New-Object Net.WebClient).DownloadString(...))`
   new RegExp(String.raw`\b(?:iex|Invoke-Expression)\s*\(+\s*(?:New-Object\b[^)]{0,200}\)\.)?${downloader}\b`, "i")
 ];
-var commentLine119 = /^\s*(?:#|\/\/|REM\b|::)/i;
+var commentLine120 = /^\s*(?:#|\/\/|REM\b|::)/i;
 var documentation85 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var firstUrl2 = /\b(https?):\/\/([^\s"'|)/:\\]+)/i;
 var remoteScriptRule = {
@@ -54964,7 +55047,7 @@ function commands3(patch) {
     if (startsHunk) {
       flush();
     }
-    if (commentLine119.test(content)) {
+    if (commentLine120.test(content)) {
       continue;
     }
     const continues = /\\\s*$/.test(content);
@@ -55718,7 +55801,7 @@ var languageStrings = [
   [/\.php$/i, /"[^"]*\$[a-zA-Z_]|"\s*\.\s*\$|\$\w+\s*\.\s*"/],
   [/\.cs$/i, /\$@?"[^"]*\{/]
 ];
-var commentLine120 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine121 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation88 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var sqlInjectionRule = {
   id: "sql-injection",
@@ -55760,7 +55843,7 @@ function findBuiltSql(patch, patterns3) {
     if (startsHunk) {
       pendingCall = void 0;
     }
-    if (commentLine120.test(content)) {
+    if (commentLine121.test(content)) {
       continue;
     }
     const call = sqlCall.exec(content) ?? sqlVariable.exec(content);
@@ -55987,6 +56070,7 @@ var defaultRules = [
   openFileShareRule,
   privilegedPodSecurityRule,
   passwordlessSudoRule,
+  defaultSnmpCommunityRule,
   sqlInjectionRule,
   insecureWebConfigRule,
   weakCryptoRule,
@@ -56486,6 +56570,7 @@ var ruleAreas = {
   "open-file-share": "infrastructure",
   "privileged-pod-security": "infrastructure",
   "passwordless-sudo": "infrastructure",
+  "default-snmp-community": "infrastructure",
   "disabled-security-check": "code",
   "hidden-unicode": "code",
   "blanket-suppression": "code",
@@ -56645,6 +56730,7 @@ var ruleQuestions = {
   "open-file-share": "Which hosts and users need this share, and can it be limited to them?",
   "privileged-pod-security": "Which pods in this namespace need privileged access, and can the rest move to a namespace that enforces baseline or restricted?",
   "passwordless-sudo": "Does this image need sudo at run time, or can the root steps happen while it is built?",
+  "default-snmp-community": "Can this agent use SNMPv3, or at least a random read-only community limited to the monitoring hosts?",
   "disabled-security-check": "Is turning off each security check intended, and limited to where it is needed?",
   "hidden-unicode": "Do the lines with hidden characters do what they appear to do?",
   "blanket-suppression": "Can the blanket suppressions name the rules they skip?",
@@ -56808,6 +56894,7 @@ var ruleSections = {
   "open-file-share": "Open File Shares",
   "privileged-pod-security": "Privileged Pod Security Namespaces",
   "passwordless-sudo": "Passwordless Sudo in Images",
+  "default-snmp-community": "Default SNMP Communities",
   "sql-injection": "SQL Injection",
   "insecure-web-config": "Insecure Web Configuration",
   "weak-crypto": "Weak Cryptography",
