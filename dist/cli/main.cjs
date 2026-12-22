@@ -15492,6 +15492,7 @@ var ruleIds = [
   "mqtt-anonymous-access",
   "remote-debugger-exposed",
   "open-file-share",
+  "privileged-pod-security",
   "sql-injection",
   "insecure-web-config",
   "weak-crypto",
@@ -15992,6 +15993,9 @@ var prismConfigSchema = object({
       enabled: boolean2().default(true)
     }).prefault({}),
     openFileShare: object({
+      enabled: boolean2().default(true)
+    }).prefault({}),
+    privilegedPodSecurity: object({
       enabled: boolean2().default(true)
     }).prefault({}),
     plaintextCredentials: object({
@@ -25505,16 +25509,16 @@ function generatorLiterals(lines, generator) {
   return found;
 }
 function yamlDocuments(lines) {
-  const documents4 = [[]];
+  const documents5 = [[]];
   for (const line of lines) {
-    if (/^---\s*(?:#.*)?$/.test(line.content) || line.startsHunk && (documents4.at(-1)?.length ?? 0) > 0) {
-      documents4.push([]);
+    if (/^---\s*(?:#.*)?$/.test(line.content) || line.startsHunk && (documents5.at(-1)?.length ?? 0) > 0) {
+      documents5.push([]);
     }
     if (!/^---/.test(line.content)) {
-      documents4.at(-1)?.push(line);
+      documents5.at(-1)?.push(line);
     }
   }
-  return documents4;
+  return documents5;
 }
 function findKubernetesSecretLines(path2, patch) {
   if (!yamlFile2.test(path2)) {
@@ -30501,6 +30505,114 @@ var openFileShareRule = {
   }
 };
 
+// src/rules/privileged-pod-security.ts
+var sourceFile14 = /\.(?:ya?ml|json|tf|tf\.json|tpl|j2|sh|bash|[cm]?[jt]s|py|go)$/i;
+var yamlFile6 = /\.(?:ya?ml|tpl|j2)$/i;
+var ciOrTestSetup37 = /(?:^|[\/_.-])(?:e2e|integ\w*|tests?|testdata|fixtures?|examples?|samples?|demos?|kind|minikube|local|dev|devcontainer)(?:[\/_.-]|$)|(?:^|\/)(?:hack|docs?)\//i;
+var commentLine106 = /^\s*(?:#|\/\/|\*)/;
+var yamlLabel = /^\s*(?:-\s*)?["']?pod-security\.kubernetes\.io\/enforce["']?\s*:\s*["']?privileged["']?\s*(?:#.*)?$/;
+var quotedLabel = /["']pod-security\.kubernetes\.io\/enforce["']\s*[:=]\s*["']privileged["']/;
+var kubectlLabel = /\b(?:kubectl|oc)\b[^\n]{0,200}?\blabel\s+(?:--overwrite\s+)?(?:ns|namespaces?)\s+([\w.${}-]+)[^\n]{0,300}?\bpod-security\.kubernetes\.io\/enforce=privileged\b/;
+var anyKubectlLabel = /\bpod-security\.kubernetes\.io\/enforce=privileged\b/;
+var nodeAgent = /(?:^|[\/_.\s{-])(?:kube-system|kube-flannel|flannel|calico|tigera|cilium|multus|whereabouts|metal-?lb|kube-vip|frr|longhorn|rook|ceph|openebs|csi|democratic|nfs|smb|iscsi|piraeus|topolvm|local-path|storage|velero|monitoring|observability|prometheus|node-exporter|loki|promtail|alloy|vector|fluent\w*|otel|opentelemetry|grafana|netdata|cadvisor|datadog|newrelic|dynatrace|sysdig|falco|crowdsec|trivy|tetragon|tracee|kubescape|wazuh|kubevirt|cdi|gpu|nvidia|intel|amd|node-feature|nfd|sriov|ptp|bpfman|istio|linkerd|ingress\w*|system-upgrade|kured|tailscale|cloud-controller|ccm|parca|spegel|telemetry|log-?agent|virtualization|volsync|backups?|free5gc|oai|sdcore|upf|network-function\w*|[\w-]+-system|[\w-]+-operator)(?:[\/_.\s}-]|[A-Z]|$)/i;
+var defaultEnforce = /^\s*enforce\s*:\s*["']?privileged["']?\s*(?:#.*)?$/;
+function documents4(lines) {
+  const result = [[]];
+  for (const line of lines) {
+    if (/^---\s*$/.test(line.content)) {
+      result.push([]);
+      continue;
+    }
+    result.at(-1)?.push(line);
+  }
+  return result.filter((document) => document.length > 0);
+}
+function yamlFindings(lines) {
+  return documents4(lines).flatMap((document) => {
+    const text = document.map(({ content }) => content).join("\n");
+    const kinds3 = document.map(({ content }) => /^\s*(?:-\s*)?kind:\s*["']?(\w+)/.exec(content)?.[1]).filter((kind) => kind !== void 0);
+    const found = [];
+    if (/\bPodSecurityConfiguration\b/.test(text)) {
+      for (const { line, content, added } of document) {
+        if (added && defaultEnforce.test(content)) {
+          found.push({ line, clusterDefault: true });
+        }
+      }
+      return found;
+    }
+    const argoNamespace = kinds3.some((kind) => kind === "Application" || kind === "ApplicationSet") && /\bmanagedNamespaceMetadata\s*:/.test(text);
+    if (kinds3.length > 0 && !kinds3.includes("Namespace") && !argoNamespace) {
+      return [];
+    }
+    const shown2 = /^ {2}name:\s*["']?([^"'#\n]+?)["']?\s*(?:#.*)?$/m.exec(text)?.[1];
+    const namespace = shown2 === "_" || shown2 === "example" ? void 0 : shown2;
+    for (const { line, content, added } of document) {
+      if (added && !commentLine106.test(content) && (yamlLabel.test(content) || quotedLabel.test(content))) {
+        found.push({ line, namespace });
+      }
+    }
+    return found;
+  });
+}
+var nearbyName = /\b(?:name|namespace|namespaceName|ns|ns_name)["']?\s*[:=]\s*["']([\w.-]+)["']/;
+var justification2 = /^\s*(?:#|\/\/).*(?:hostPath|host path|node[- ]agent|DaemonSet|needs? privileged|requires? privileged|privileged pods)/i;
+function otherFindings(lines) {
+  const found = [];
+  lines.forEach(({ line, content, added }, index) => {
+    if (!added || commentLine106.test(content)) {
+      return;
+    }
+    const kubectl = kubectlLabel.exec(content);
+    if (kubectl !== null) {
+      found.push({ line, namespace: kubectl[1] });
+    } else if (quotedLabel.test(content) || anyKubectlLabel.test(content)) {
+      const name = [...lines.slice(Math.max(0, index - 8), index + 1)].reverse().map(({ content: text }) => nearbyName.exec(text)?.[1]).find((value) => value !== void 0);
+      found.push({ line, namespace: name });
+    }
+  });
+  return found;
+}
+var privilegedPodSecurityRule = {
+  id: "privileged-pod-security",
+  description: "Warns about Kubernetes namespaces labeled `pod-security.kubernetes.io/enforce: privileged`, and PodSecurity admission defaults of `privileged`, which let pods there run privileged, share the node's namespaces, and mount its folders.",
+  run({ files, config: config3 }) {
+    if (!config3.rules.privilegedPodSecurity.enabled) {
+      return [];
+    }
+    const testGlobs = config3.rules.missingTests.testGlobs;
+    return files.flatMap((file) => {
+      if (!sourceFile14.test(file.path) || file.patch === void 0 || ciOrTestSetup37.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
+        return [];
+      }
+      const lines = patchLines(file.patch);
+      const all2 = yamlFile6.test(file.path) ? [...yamlFindings(lines), ...otherFindings(lines).filter(({ line, namespace }) => namespace !== void 0 && kubectlLabel.test(lines.find((entry3) => entry3.line === line)?.content ?? ""))] : otherFindings(lines);
+      const found = all2.filter(
+        ({ line, namespace, clusterDefault: clusterDefault2 }) => clusterDefault2 === true || !nodeAgent.test(`${namespace ?? ""} ${file.path}`) && !lines.some((entry3) => entry3.line < line && entry3.line >= line - 4 && justification2.test(entry3.content))
+      );
+      if (found.length === 0) {
+        return [];
+      }
+      const lineNumbers = [...new Set(found.map(({ line }) => line))].sort((left, right) => left - right);
+      const { text, plural } = describeLines(lineNumbers);
+      const clusterDefault = found.some((entry3) => entry3.clusterDefault === true);
+      const namespaces = [...new Set(found.map((entry3) => entry3.namespace).filter((name) => name !== void 0 && !/[{$]/.test(name)))];
+      const target = clusterDefault ? "`privileged` as the cluster's default Pod Security level" : `Pod Security to \`privileged\` for ${namespaces.length === 1 ? `the \`${namespaces[0]}\` namespace` : namespaces.length > 1 ? `the ${listOf(namespaces.map((name) => `\`${name}\``))} namespaces` : "a namespace"}`;
+      return [
+        {
+          ruleId: "privileged-pod-security",
+          title: "Pod Security turned off for a namespace",
+          severity: "warning",
+          file: file.path,
+          line: lineNumbers[0],
+          lines: lineNumbers,
+          message: `${text} ${plural ? "set" : "sets"} ${target}. Any pod there can then run privileged, share the node's network and processes, and mount its folders, so whoever can deploy to it, or takes over one of its pods, can take over the node and the credentials on it.`,
+          recommendation: "Enforce `baseline` or `restricted` on application namespaces, and keep `privileged` for the few namespaces whose node agents need it, such as CNI, storage, and monitoring daemons, with only those workloads in them. Use the `warn` and `audit` labels to find pods that would fail before you enforce a stricter level."
+        }
+      ];
+    });
+  }
+};
+
 // src/rules/dependency-risk.ts
 var ecosystemHints = [
   [/package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock/, "Node.js"],
@@ -30568,7 +30680,7 @@ var migrationName = /(?:^|\/)versions\/[^/]+$|(?:^|\/)[Vv]?\d[^/]*$/;
 var rollbackFile = /(?:^|[._/-])down\.sql$|(?:^|\/)U\d[^/]*__[^/]*\.sql$/i;
 var rollbackStart = /^\s*(?:def\s+(?:self\.)?down(?:grade)?\b|(?:(?:public|protected|private|internal|override|static|async|export|function|void)\s+)*[Dd]own\s*\(|(?:module\.)?exports\.down\s*=|down\s*:\s*(?:async\s*)?(?:function\b|\()|func\s+(?:[Dd]own\w*|\w*Down\w*)\s*\()|^\s*--\s*(?:\+(?:goose|migrate)\s+down|migrate:down)\b/i;
 var forwardStart = /^\s*(?:def\s+(?:self\.)?(?:up(?:grade)?|change)\b|(?:(?:public|protected|private|internal|override|static|async|export|function|void)\s+)*[Uu]p\s*\(|(?:module\.)?exports\.up\s*=|up\s*:\s*(?:async\s*)?(?:function\b|\()|func\s+(?:[Uu]p\w*|\w*Up\w*)\s*\()|^\s*--\s*(?:\+(?:goose|migrate)\s+up|migrate:up)\b/i;
-var commentLine106 = /^\s*(?:--|#|\/\/|\/\*|\*)/;
+var commentLine107 = /^\s*(?:--|#|\/\/|\/\*|\*)/;
 var operationDefinition = /^\s*(?:class|def|module|raise|throw)\s/;
 var definition3 = /^(\s*)(?:(?:public|protected|private|internal|override|static|async|export|void)\s+)*(?:def\s+(?:self\.)?|function\s+|func\s+(?:\([^)]*\)\s*)?)(\w+)/;
 var destructiveMigrationRule = {
@@ -30626,7 +30738,7 @@ function findChanges(path2, patch) {
     if (sql) {
       ({ code: code4, inBlockComment } = stripSqlComments(content, inBlockComment));
     }
-    if (!added || rollbackIndent !== void 0 || commentLine106.test(code4) || operationDefinition.test(code4)) {
+    if (!added || rollbackIndent !== void 0 || commentLine107.test(code4) || operationDefinition.test(code4)) {
       continue;
     }
     for (const { kind, pattern } of kinds) {
@@ -30723,7 +30835,7 @@ var csrf = {
   ]
 };
 var checks = [tls, token, csrf];
-var commentLine107 = /^\s*(?:#|\/\/|\/\*|\*)/;
+var commentLine108 = /^\s*(?:#|\/\/|\/\*|\*)/;
 var importLine2 = /^\s*(?:from\s+[\w.]+\s+import|import)\b/;
 var definitionLine3 = /^\s*(?:func\s|(?:(?:public|protected|private|internal|abstract|final|static|sealed|open|data)\s+)*(?:class|interface|enum|record|object)\s+\w)/;
 var documentation77 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
@@ -30740,7 +30852,7 @@ var disabledSecurityCheckRule = {
         return [];
       }
       const found = addedLines(file.patch).flatMap(
-        ({ line, content }) => commentLine107.test(content) || importLine2.test(content) || definitionLine3.test(content) ? [] : checksIn(content).map((check) => ({ line, check }))
+        ({ line, content }) => commentLine108.test(content) || importLine2.test(content) || definitionLine3.test(content) ? [] : checksIn(content).map((check) => ({ line, check }))
       );
       if (found.length === 0) {
         return [];
@@ -32598,7 +32710,7 @@ var kinds2 = [
 var capabilityKind = kinds2[1];
 var capabilityItem = /^\s*-\s*["']?(?:CAP_)?(?:ALL|SYS_ADMIN)["']?\s*(?:#.*)?$/;
 var mappingKey = /^\s*([\w-]+)\s*:\s*(?:#.*)?$/;
-var commentLine108 = /^\s*#/;
+var commentLine109 = /^\s*#/;
 var documentation78 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var privilegedContainerRule = {
   id: "privileged-container",
@@ -32642,7 +32754,7 @@ function findSettings2(patch) {
     if (startsHunk) {
       listKey2 = "";
     }
-    if (commentLine108.test(content)) {
+    if (commentLine109.test(content)) {
       continue;
     }
     const key2 = mappingKey.exec(content)?.[1];
@@ -32676,7 +32788,7 @@ var labels20 = {
 };
 var dockerfile = /(?:^|\/)(?:(?:Dockerfile|Containerfile)(?:\.[\w.-]{1,100})?|[\w.-]{1,100}\.(?:dockerfile|containerfile))$/i;
 var instruction = /^\s*([A-Za-z]{2,11})\s+(.*)$/;
-var commentLine109 = /^\s*#/;
+var commentLine110 = /^\s*#/;
 var secretWords3 = /* @__PURE__ */ new Set(["password", "passwd", "secret", "token", "apikey", "credential", "credentials"]);
 var secretPairs3 = [
   ["api", "key"],
@@ -32752,7 +32864,7 @@ function readInstructions(patch) {
     if (startsHunk) {
       current = void 0;
     }
-    if (commentLine109.test(content)) {
+    if (commentLine110.test(content)) {
       continue;
     }
     const continues = /\\\s*$/.test(content);
@@ -32842,7 +32954,7 @@ var settings29 = [
   }
 ];
 var allowsEverything = settings29[0];
-var commentLine110 = /^\s*(?:#|\/\/)/;
+var commentLine111 = /^\s*(?:#|\/\/)/;
 var effect2 = /\b[Ee]ffect["']?\s*[=:]\s*["']?(Allow|Deny)\b/;
 var statementReach = 15;
 var insecureInfrastructureRule = {
@@ -32883,7 +32995,7 @@ var insecureInfrastructureRule = {
 function findSettings3(lines, terraform2) {
   const found = [];
   for (const [index, { line, content, added }] of lines.entries()) {
-    if (!added || commentLine110.test(content)) {
+    if (!added || commentLine111.test(content)) {
       continue;
     }
     for (const setting of settings29) {
@@ -32933,7 +33045,7 @@ var labels21 = {
   "wildcard-resources": "covers every resource",
   escalation: "allows the escalate, bind, or impersonate verbs, which grant more than the role holds"
 };
-var yamlFile6 = /\.ya?ml$/i;
+var yamlFile7 = /\.ya?ml$/i;
 var documentation79 = /(?:^|\/)docs?\//i;
 var rbacMarker = /^\s*kind\s*:\s*["']?(?:Cluster)?Role(?:Binding)?["']?\s*$|^\s*(?:roleRef|apiGroups)\s*:/;
 var listKey = /^\s*(?:-\s+)?(verbs|resources|apiGroups)\s*:\s*(.*)$/;
@@ -32942,7 +33054,7 @@ var wildcard = /^["']?\*["']?$/;
 var clusterAdmin2 = /^\s*name\s*:\s*["']?cluster-admin["']?\s*(?:#.*)?$/;
 var everyone = /^\s*(?:-\s+)?name\s*:\s*["']?system:(?:anonymous|unauthenticated|authenticated)["']?\s*(?:#.*)?$/;
 var escalationVerbs = /* @__PURE__ */ new Set(["escalate", "bind", "impersonate"]);
-var commentLine111 = /^\s*#/;
+var commentLine112 = /^\s*#/;
 var kubernetesRbacRule = {
   id: "kubernetes-rbac",
   description: "Flags Kubernetes RBAC that binds cluster-admin, grants roles to everyone, or allows every verb or resource.",
@@ -32952,7 +33064,7 @@ var kubernetesRbacRule = {
     }
     const testGlobs = config3.rules.missingTests.testGlobs;
     return files.flatMap((file) => {
-      if (file.patch === void 0 || !yamlFile6.test(file.path) || documentation79.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
+      if (file.patch === void 0 || !yamlFile7.test(file.path) || documentation79.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
         return [];
       }
       const found = findGrants(file.patch);
@@ -32991,7 +33103,7 @@ function findGrants(patch) {
     if (startsHunk) {
       key2 = void 0;
     }
-    if (commentLine111.test(content) || content.trim() === "") {
+    if (commentLine112.test(content) || content.trim() === "") {
       continue;
     }
     const indent = content.length - content.trimStart().length;
@@ -33046,7 +33158,7 @@ var dockerChmod = /--chmod=([0-7]{1,4}|[ugoa+=,\-rwxXst]{1,50})(?=\s|$)/g;
 var chmodCall = /\b(?:chmod|Chmod|chmodSync|lchmod|fchmod)\s*\(\s*[^,()]{1,300},\s*(0o?[0-7]{3,4})\b/g;
 var shellUmask = /(?:^|[\s;&|(])umask\s+(0{0,4}[0-7]{1,4})(?=\s|$|[;&|)])/g;
 var umaskCall = /\b(?:umask|Umask)\s*\(\s*(0o?[0-7]{0,4}|0)\s*\)/g;
-var commentLine112 = /^\s*(?:#|\/\/|\*|REM\b|::)/i;
+var commentLine113 = /^\s*(?:#|\/\/|\*|REM\b|::)/i;
 var documentation80 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var filePermissionsRule = {
   id: "file-permissions",
@@ -33061,7 +33173,7 @@ var filePermissionsRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine112.test(content) ? kindsIn(content).map((kind) => ({ line, kind })) : []
+        ({ line, content, added }) => added && !commentLine113.test(content) ? kindsIn(content).map((kind) => ({ line, kind })) : []
       );
       if (found.length === 0) {
         return [];
@@ -33157,7 +33269,7 @@ var weakHash = /\bhashlib\.(?:md5|sha1)\s*\(|\bhashlib\.new\(\s*["'](?:md5|sha1)
 var brokenCipher = /\bcreateCipher(?:iv)?\(\s*["'](?:des|des-ede3?|des3|rc4|rc2|bf|blowfish)(?:-[\w-]{1,20})?["']|\bCipher\.getInstance\(\s*"(?:DES|DESede|TripleDES|RC4|ARCFOUR|RC2|Blowfish)\b|\b(?:DES|DES3|ARC4|ARC2|Blowfish)\.new\(|\b(?:des\.New(?:TripleDES)?Cipher|rc4\.NewCipher)\(|\b(?:DES|TripleDES|RC2)\.Create\(/;
 var ecbMode = /\bMODE_ECB\b|(?<!RSA)\/ECB\/|\bcreateCipher(?:iv)?\(\s*["'][\w-]{1,30}-ecb["']|\bCipher\.getInstance\(\s*"AES"\s*\)|\bCipherMode\.ECB\b|\bmodes\.ECB\(/;
 var weakRandom = /\bMath\.random\(\)|\brandom\.(?:random|randint|randrange|choice|choices|sample|getrandbits)\(|\brand\(\)|\bmt_rand\(/;
-var commentLine113 = /^\s*(?:#|\/\/|\*|--)/;
+var commentLine114 = /^\s*(?:#|\/\/|\*|--)/;
 var minified = /\.min\.(?:js|mjs|cjs)$/i;
 var maxLineLength72 = 500;
 var documentation81 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
@@ -33174,7 +33286,7 @@ var weakCryptoRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine113.test(content) && content.length <= maxLineLength72 ? kindsIn2(content).map((kind) => ({ line, kind })) : []
+        ({ line, content, added }) => added && !commentLine114.test(content) && content.length <= maxLineLength72 ? kindsIn2(content).map((kind) => ({ line, kind })) : []
       );
       if (found.length === 0) {
         return [];
@@ -33233,7 +33345,7 @@ var settings30 = [
   // Nokogiri and libxml-ruby.
   /\bconfig\.(?:noent|dtdload)\b|\b(?:ParseOptions|Options)::(?:NOENT|DTDLOAD)\b/
 ];
-var commentLine114 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine115 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation82 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var xmlExternalEntitiesRule = {
   id: "xml-external-entities",
@@ -33248,7 +33360,7 @@ var xmlExternalEntitiesRule = {
         return [];
       }
       const lines = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine114.test(content) && settings30.some((pattern) => pattern.test(content)) ? [line] : []
+        ({ line, content, added }) => added && !commentLine115.test(content) && settings30.some((pattern) => pattern.test(content)) ? [line] : []
       );
       if (lines.length === 0) {
         return [];
@@ -33297,7 +33409,7 @@ var patterns = [
 var digest = /\bcreate(?:Hash|Hmac)\b|\bhmac\b|\.digest\s*\(/i;
 var allFields = /^\s*fields\s*=\s*["']__all__["']/;
 var filterSet = /\bFilterSet\b|(?:^|\/)filters?\.py$/;
-var commentLine115 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine116 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation83 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var massAssignmentRule = {
   id: "mass-assignment",
@@ -33314,7 +33426,7 @@ var massAssignmentRule = {
       const lines = patchLines(file.patch);
       const filters = filterSet.test(file.path) || lines.some(({ content }) => filterSet.test(content));
       const found = lines.flatMap(({ line, content, added }) => {
-        if (!added || commentLine115.test(content)) {
+        if (!added || commentLine116.test(content)) {
           return [];
         }
         const kinds3 = patterns.filter(([kind, pattern]) => pattern.test(content) && !(kind === "whole-request" && digest.test(content))).map(([kind]) => kind);
@@ -33570,7 +33682,7 @@ var languages7 = [
     )
   }
 ];
-var commentLine116 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine117 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation84 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var minified2 = /\.min\.(?:js|mjs|cjs)$/i;
 var maxLineLength73 = 1e3;
@@ -33588,7 +33700,7 @@ var redosRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(({ line, content, added }) => {
-        if (!added || commentLine116.test(content) || content.length > maxLineLength73) {
+        if (!added || commentLine117.test(content) || content.length > maxLineLength73) {
           return [];
         }
         const group = language.find(content).map(({ pattern, raw }) => ambiguousGroup(raw ? pattern : unescapeString(pattern))).find((match2) => match2 !== void 0);
@@ -33641,7 +33753,7 @@ var patterns2 = [
   // `iex (iwr ...)`, `iex ((New-Object Net.WebClient).DownloadString(...))`
   new RegExp(String.raw`\b(?:iex|Invoke-Expression)\s*\(+\s*(?:New-Object\b[^)]{0,200}\)\.)?${downloader}\b`, "i")
 ];
-var commentLine117 = /^\s*(?:#|\/\/|REM\b|::)/i;
+var commentLine118 = /^\s*(?:#|\/\/|REM\b|::)/i;
 var documentation85 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var firstUrl2 = /\b(https?):\/\/([^\s"'|)/:\\]+)/i;
 var remoteScriptRule = {
@@ -33705,7 +33817,7 @@ function commands3(patch) {
     if (startsHunk) {
       flush();
     }
-    if (commentLine117.test(content)) {
+    if (commentLine118.test(content)) {
       continue;
     }
     const continues = /\\\s*$/.test(content);
@@ -34459,7 +34571,7 @@ var languageStrings = [
   [/\.php$/i, /"[^"]*\$[a-zA-Z_]|"\s*\.\s*\$|\$\w+\s*\.\s*"/],
   [/\.cs$/i, /\$@?"[^"]*\{/]
 ];
-var commentLine118 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine119 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation88 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var sqlInjectionRule = {
   id: "sql-injection",
@@ -34501,7 +34613,7 @@ function findBuiltSql(patch, patterns3) {
     if (startsHunk) {
       pendingCall = void 0;
     }
-    if (commentLine118.test(content)) {
+    if (commentLine119.test(content)) {
       continue;
     }
     const call = sqlCall.exec(content) ?? sqlVariable.exec(content);
@@ -34726,6 +34838,7 @@ var defaultRules = [
   mqttAnonymousAccessRule,
   remoteDebuggerExposedRule,
   openFileShareRule,
+  privilegedPodSecurityRule,
   sqlInjectionRule,
   insecureWebConfigRule,
   weakCryptoRule,
@@ -35348,6 +35461,7 @@ var ruleAreas = {
   "mqtt-anonymous-access": "infrastructure",
   "remote-debugger-exposed": "infrastructure",
   "open-file-share": "infrastructure",
+  "privileged-pod-security": "infrastructure",
   "disabled-security-check": "code",
   "hidden-unicode": "code",
   "blanket-suppression": "code",
@@ -35540,6 +35654,7 @@ var ruleQuestions = {
   "mqtt-anonymous-access": "Does every client log in to this MQTT broker, with its topics limited by an ACL?",
   "remote-debugger-exposed": "Does this debugger stay out of production, and is it bound to localhost when it runs?",
   "open-file-share": "Which hosts and users need this share, and can it be limited to them?",
+  "privileged-pod-security": "Which pods in this namespace need privileged access, and can the rest move to a namespace that enforces baseline or restricted?",
   "disabled-security-check": "Is turning off each security check intended, and limited to where it is needed?",
   "hidden-unicode": "Do the lines with hidden characters do what they appear to do?",
   "blanket-suppression": "Can the blanket suppressions name the rules they skip?",
@@ -35701,6 +35816,7 @@ var ruleSections = {
   "mqtt-anonymous-access": "Anonymous MQTT Brokers",
   "remote-debugger-exposed": "Exposed Remote Debuggers",
   "open-file-share": "Open File Shares",
+  "privileged-pod-security": "Privileged Pod Security Namespaces",
   "sql-injection": "SQL Injection",
   "insecure-web-config": "Insecure Web Configuration",
   "weak-crypto": "Weak Cryptography",
