@@ -153,6 +153,7 @@ export const ruleQuestions: Readonly<Record<string, string>> = {
   "default-snmp-community": "Can this agent use SNMPv3, or at least a random read-only community limited to the monitoring hosts?",
   "assert-access-check": "Does this access check still run in production builds, or should it raise an error instead of asserting?",
   "insecure-git-source": "Can this Git URL use https:// or ssh:// instead?",
+  "long-lived-signed-url": "Could this link be signed for minutes, each time a user asks for it?",
   "disabled-security-check": "Is turning off each security check intended, and limited to where it is needed?",
   "hidden-unicode": "Do the lines with hidden characters do what they appear to do?",
   "blanket-suppression": "Can the blanket suppressions name the rules they skip?",

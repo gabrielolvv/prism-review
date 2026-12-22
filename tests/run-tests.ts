@@ -1164,6 +1164,12 @@ import {
   testInsecureGitSourceSkipsTestsAndCanBeDisabled
 } from "./unit/insecure-git-source.test.js";
 import {
+  testLongLivedSignedUrlReadsEachSdk,
+  testLongLivedSignedUrlReportsOneFindingPerFile,
+  testLongLivedSignedUrlSkipsShortLinksAndOtherSettings,
+  testLongLivedSignedUrlSkipsTestsAndCanBeDisabled
+} from "./unit/long-lived-signed-url.test.js";
+import {
   testConfigChangeReportsExtendedFiles,
   testParseExtendsReadsBothForms,
   testResolveConfigLimitsTheDepth,
@@ -1988,6 +1994,10 @@ const tests: Array<[string, Test]> = [
   ["insecure-git-source reads each form", testInsecureGitSourceReadsEachForm],
   ["insecure-git-source skips encrypted and local URLs", testInsecureGitSourceSkipsEncryptedAndLocalUrls],
   ["insecure-git-source skips tests and can be disabled", testInsecureGitSourceSkipsTestsAndCanBeDisabled],
+  ["long-lived-signed-url reports one finding per file", testLongLivedSignedUrlReportsOneFindingPerFile],
+  ["long-lived-signed-url reads each SDK", testLongLivedSignedUrlReadsEachSdk],
+  ["long-lived-signed-url skips short links and other settings", testLongLivedSignedUrlSkipsShortLinksAndOtherSettings],
+  ["long-lived-signed-url skips tests and can be disabled", testLongLivedSignedUrlSkipsTestsAndCanBeDisabled],
   ["text output lists findings by severity", testRenderTextListsFindingsBySeverity],
   ["text output shows info findings when asked", testRenderTextShowsInfoFindingsWhenAsked],
   ["text output is colored only when asked", testRenderTextColorsOnlyWhenAsked],
