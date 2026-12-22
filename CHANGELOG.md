@@ -2,6 +2,12 @@
 
 All notable changes to Prism Review are documented in this file.
 
+## 0.183.0 - 2026-12-22
+
+### Added
+
+- `default-credentials` rule: flags services deployed with the default password their image, chart, or documentation ships with, which scanners try first: Grafana's `admin`, MinIO's `minioadmin`, RabbitMQ's `guest`, Keycloak's and pgAdmin's `admin`, Airflow's, Elasticsearch's, and Neo4j's defaults, and `postgres`, `root`, or `example` for Postgres, MySQL, MariaDB, and MongoDB. It reads Compose files, Kubernetes `env` entries, Helm values, `.env` files, and ECS and Terraform pairs, and reports high for admin consoles. Compose and bare `.env` files count only under deployment paths, since they are most often a local stack; variables, secret references, development setups, templates, CI, examples, and tests are skipped. On 7,734 files from GitHub's code search it reports 334 in 328 repositories.
+
 ## 0.182.0 - 2026-12-22
 
 ### Added
