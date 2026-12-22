@@ -2,6 +2,12 @@
 
 All notable changes to Prism Review are documented in this file.
 
+## 0.176.0 - 2026-12-22
+
+### Added
+
+- `passwordless-sudo` rule: warns about container images that give a user or group passwordless `sudo` for every command, `NOPASSWD: ALL`, which undoes running as a non-root `USER`: any code running as that user becomes root in the container with one command. It reads Dockerfiles and Containerfiles, `sed` edits of `/etc/sudoers`, sudoers files copied into images, and entrypoint and image scripts, and names the user, the group, or every user. Single-command grants, grants to root, CI build users, and development users, development containers, examples, and tests are skipped. On 1,665 files from GitHub's code search it reports 977 in 879 repositories.
+
 ## 0.175.0 - 2026-12-22
 
 ### Added

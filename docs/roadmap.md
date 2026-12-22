@@ -198,6 +198,7 @@ This roadmap is intentionally staged so the project grows like a real developer 
 - Remote debuggers reachable over the network: JDWP, debugpy, Delve, Ruby debuggers, and Xdebug connect-back (0.173.0).
 - File shares open to anyone: NFS exports to every host, Samba guest shares, and anonymous FTP (0.174.0).
 - Application namespaces that turn Pod Security off with the `privileged` level (0.175.0).
+- Container images that give the app's user passwordless `sudo` for every command (0.176.0).
 
 ## Later
 
