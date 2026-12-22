@@ -36678,6 +36678,7 @@ var ruleIds = [
   "open-package-registry",
   "eks-wildcard-trust",
   "gcp-workload-identity-trust",
+  "webview-file-access",
   "sql-injection",
   "insecure-web-config",
   "weak-crypto",
@@ -37217,6 +37218,9 @@ var prismConfigSchema = object({
       enabled: boolean2().default(true)
     }).prefault({}),
     gcpWorkloadIdentityTrust: object({
+      enabled: boolean2().default(true)
+    }).prefault({}),
+    webviewFileAccess: object({
       enabled: boolean2().default(true)
     }).prefault({}),
     plaintextCredentials: object({
@@ -52877,6 +52881,68 @@ var gcpWorkloadIdentityTrustRule = {
   }
 };
 
+// src/rules/webview-file-access.ts
+var appCode = /\.(?:java|kt|swift|m|mm|[cm]?[jt]sx?|dart|cs)$/i;
+var ciOrTestSetup43 = /(?:^|[\/_.-])(?:tests?|androidTest|testDebug|uitests?|fixtures?|examples?|samples?|demos?|sample-app|example-app)(?:[\/_.-]|$)/i;
+var libraryPath = /(?:^|\/)(?:node_modules|vendor|Pods|third[_-]?party|smali\w*|decompiled|jadx\w*|\.pub-cache|\.history|CordovaLib|cordova-android|cordova-ios|phonegap[\w.-]*|platforms\/(?:android|ios))\/|\/org\/apache\/cordova\/|(?:^|\/)Engine\/Build\//i;
+var benchmarkPath2 = /bench(?:mark)?s?\b|TaintBench|DroidBench|ICC-?Bench|Ghera|vuln\w*|insecure-?bank|\bdiva\b|\bdvia\b|\bovaa\b|injured-?android|damn-?vulnerable/i;
+var jsxFile = /\.[cm]?[jt]sx?$/i;
+var jsxShorthand = (name) => new RegExp(`(?:<WebView\\b[^>]*\\s|^\\s*)${name}(?=\\s*(?:\\/?>|$)|\\s+[A-Za-z{])(?!\\s*=)`);
+var universalShorthand = jsxShorthand("allowUniversalAccessFromFileURLs");
+var fileUrlsShorthand = jsxShorthand("allowFileAccessFromFileURLs");
+var commentLine119 = /^\s*(?:\/\/|\*|\/\*|#)/;
+var universal = /\bsetAllowUniversalAccessFromFileURLs\s*\(\s*true\s*\)|\b(?:is)?[Aa]llowUniversalAccessFromFileURLs\b\s*(?:=\s*\{\s*true\s*\}|[:=]\s*true\b|\(\s*true\s*\))|\.setValue\(\s*(?:true|kCFBooleanTrue|@YES|NSNumber\(value:\s*true\))\s*,\s*forKey:\s*@?"allowUniversalAccessFromFileURLs"|\bsetValue:\s*(?:@YES|@\(YES\)|@1)\s+forKey:\s*@"allowUniversalAccessFromFileURLs"/;
+var fileUrls = /\bsetAllowFileAccessFromFileURLs\s*\(\s*true\s*\)|\b(?:is)?[Aa]llowFileAccessFromFileURLs\b\s*(?:=\s*\{\s*true\s*\}|[:=]\s*true\b|\(\s*true\s*\))|\.setValue\(\s*(?:true|kCFBooleanTrue|@YES|NSNumber\(value:\s*true\))\s*,\s*forKey:\s*@?"allowFileAccessFromFileURLs"|\bsetValue:\s*(?:@YES|@\(YES\)|@1)\s+forKey:\s*@"allowFileAccessFromFileURLs"/;
+var webviewFileAccessRule = {
+  id: "webview-file-access",
+  description: "Flags WebViews that let pages loaded from `file://` URLs read other origins or local files: `setAllowUniversalAccessFromFileURLs(true)` and `setAllowFileAccessFromFileURLs(true)` on Android, the same keys on iOS's WKWebView, and the `allowUniversalAccessFromFileURLs` and `allowFileAccessFromFileURLs` props in React Native and Flutter.",
+  run({ files, config: config3 }) {
+    if (!config3.rules.webviewFileAccess.enabled) {
+      return [];
+    }
+    const testGlobs = config3.rules.missingTests.testGlobs;
+    return files.flatMap((file) => {
+      if (!appCode.test(file.path) || file.patch === void 0 || ciOrTestSetup43.test(file.path) || libraryPath.test(file.path) || benchmarkPath2.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob2) => minimatch(file.path, glob2))) {
+        return [];
+      }
+      const found = [];
+      for (const { line, content: raw, added } of patchLines(file.patch)) {
+        if (!added || commentLine119.test(raw)) {
+          continue;
+        }
+        const content = raw.replace(/`[^`\n]*`/g, "``");
+        const jsx = jsxFile.test(file.path);
+        if (universal.test(content) || jsx && universalShorthand.test(content)) {
+          found.push({ line, kind: "universal" });
+        } else if (fileUrls.test(content) || jsx && fileUrlsShorthand.test(content)) {
+          found.push({ line, kind: "fileUrls" });
+        }
+      }
+      if (found.length === 0) {
+        return [];
+      }
+      const lineNumbers = [...new Set(found.map(({ line }) => line))].sort((left, right) => left - right);
+      const { text } = describeLines(lineNumbers);
+      const parts = [
+        ...found.some(({ kind }) => kind === "universal") ? ["read any website as the signed-in user"] : [],
+        ...found.some(({ kind }) => kind === "fileUrls") ? ["read the app's other local files, such as its databases and cached tokens"] : []
+      ];
+      return [
+        {
+          ruleId: "webview-file-access",
+          title: "WebView lets local pages read other files and origins",
+          severity: found.some(({ kind }) => kind === "universal") ? "high" : "warning",
+          file: file.path,
+          line: lineNumbers[0],
+          lines: lineNumbers,
+          message: `${text} ${lineNumbers.length > 1 ? "let" : "lets"} a page loaded from a \`file://\` URL ${listOf(parts)}. A downloaded or cached HTML file, or a page that injects script into one, then runs with that access.`,
+          recommendation: "Leave these settings off, which is the default. Serve bundled pages from `https://appassets.androidplatform.net` with `WebViewAssetLoader` on Android, or with a custom URL scheme handler on iOS, and turn off `setAllowFileAccess` unless the WebView must load `file://` pages."
+        }
+      ];
+    });
+  }
+};
+
 // src/rules/dependency-risk.ts
 var ecosystemHints = [
   [/package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock/, "Node.js"],
@@ -52944,7 +53010,7 @@ var migrationName = /(?:^|\/)versions\/[^/]+$|(?:^|\/)[Vv]?\d[^/]*$/;
 var rollbackFile = /(?:^|[._/-])down\.sql$|(?:^|\/)U\d[^/]*__[^/]*\.sql$/i;
 var rollbackStart = /^\s*(?:def\s+(?:self\.)?down(?:grade)?\b|(?:(?:public|protected|private|internal|override|static|async|export|function|void)\s+)*[Dd]own\s*\(|(?:module\.)?exports\.down\s*=|down\s*:\s*(?:async\s*)?(?:function\b|\()|func\s+(?:[Dd]own\w*|\w*Down\w*)\s*\()|^\s*--\s*(?:\+(?:goose|migrate)\s+down|migrate:down)\b/i;
 var forwardStart = /^\s*(?:def\s+(?:self\.)?(?:up(?:grade)?|change)\b|(?:(?:public|protected|private|internal|override|static|async|export|function|void)\s+)*[Uu]p\s*\(|(?:module\.)?exports\.up\s*=|up\s*:\s*(?:async\s*)?(?:function\b|\()|func\s+(?:[Uu]p\w*|\w*Up\w*)\s*\()|^\s*--\s*(?:\+(?:goose|migrate)\s+up|migrate:up)\b/i;
-var commentLine119 = /^\s*(?:--|#|\/\/|\/\*|\*)/;
+var commentLine120 = /^\s*(?:--|#|\/\/|\/\*|\*)/;
 var operationDefinition = /^\s*(?:class|def|module|raise|throw)\s/;
 var definition3 = /^(\s*)(?:(?:public|protected|private|internal|override|static|async|export|void)\s+)*(?:def\s+(?:self\.)?|function\s+|func\s+(?:\([^)]*\)\s*)?)(\w+)/;
 var destructiveMigrationRule = {
@@ -53002,7 +53068,7 @@ function findChanges(path5, patch) {
     if (sql) {
       ({ code: code4, inBlockComment } = stripSqlComments(content, inBlockComment));
     }
-    if (!added || rollbackIndent !== void 0 || commentLine119.test(code4) || operationDefinition.test(code4)) {
+    if (!added || rollbackIndent !== void 0 || commentLine120.test(code4) || operationDefinition.test(code4)) {
       continue;
     }
     for (const { kind, pattern } of kinds) {
@@ -53099,7 +53165,7 @@ var csrf = {
   ]
 };
 var checks = [tls, token, csrf];
-var commentLine120 = /^\s*(?:#|\/\/|\/\*|\*)/;
+var commentLine121 = /^\s*(?:#|\/\/|\/\*|\*)/;
 var importLine2 = /^\s*(?:from\s+[\w.]+\s+import|import)\b/;
 var definitionLine3 = /^\s*(?:func\s|(?:(?:public|protected|private|internal|abstract|final|static|sealed|open|data)\s+)*(?:class|interface|enum|record|object)\s+\w)/;
 var documentation77 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
@@ -53116,7 +53182,7 @@ var disabledSecurityCheckRule = {
         return [];
       }
       const found = addedLines(file.patch).flatMap(
-        ({ line, content }) => commentLine120.test(content) || importLine2.test(content) || definitionLine3.test(content) ? [] : checksIn(content).map((check) => ({ line, check }))
+        ({ line, content }) => commentLine121.test(content) || importLine2.test(content) || definitionLine3.test(content) ? [] : checksIn(content).map((check) => ({ line, check }))
       );
       if (found.length === 0) {
         return [];
@@ -54912,7 +54978,7 @@ var kinds2 = [
 var capabilityKind = kinds2[1];
 var capabilityItem = /^\s*-\s*["']?(?:CAP_)?(?:ALL|SYS_ADMIN)["']?\s*(?:#.*)?$/;
 var mappingKey = /^\s*([\w-]+)\s*:\s*(?:#.*)?$/;
-var commentLine121 = /^\s*#/;
+var commentLine122 = /^\s*#/;
 var documentation78 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var privilegedContainerRule = {
   id: "privileged-container",
@@ -54956,7 +55022,7 @@ function findSettings2(patch) {
     if (startsHunk) {
       listKey2 = "";
     }
-    if (commentLine121.test(content)) {
+    if (commentLine122.test(content)) {
       continue;
     }
     const key3 = mappingKey.exec(content)?.[1];
@@ -54990,7 +55056,7 @@ var labels20 = {
 };
 var dockerfile2 = /(?:^|\/)(?:(?:Dockerfile|Containerfile)(?:\.[\w.-]{1,100})?|[\w.-]{1,100}\.(?:dockerfile|containerfile))$/i;
 var instruction = /^\s*([A-Za-z]{2,11})\s+(.*)$/;
-var commentLine122 = /^\s*#/;
+var commentLine123 = /^\s*#/;
 var secretWords3 = /* @__PURE__ */ new Set(["password", "passwd", "secret", "token", "apikey", "credential", "credentials"]);
 var secretPairs3 = [
   ["api", "key"],
@@ -55066,7 +55132,7 @@ function readInstructions(patch) {
     if (startsHunk) {
       current = void 0;
     }
-    if (commentLine122.test(content)) {
+    if (commentLine123.test(content)) {
       continue;
     }
     const continues = /\\\s*$/.test(content);
@@ -55156,7 +55222,7 @@ var settings30 = [
   }
 ];
 var allowsEverything = settings30[0];
-var commentLine123 = /^\s*(?:#|\/\/)/;
+var commentLine124 = /^\s*(?:#|\/\/)/;
 var effect2 = /\b[Ee]ffect["']?\s*[=:]\s*["']?(Allow|Deny)\b/;
 var statementReach = 15;
 var insecureInfrastructureRule = {
@@ -55197,7 +55263,7 @@ var insecureInfrastructureRule = {
 function findSettings3(lines, terraform2) {
   const found = [];
   for (const [index, { line, content, added }] of lines.entries()) {
-    if (!added || commentLine123.test(content)) {
+    if (!added || commentLine124.test(content)) {
       continue;
     }
     for (const setting of settings30) {
@@ -55256,7 +55322,7 @@ var wildcard = /^["']?\*["']?$/;
 var clusterAdmin2 = /^\s*name\s*:\s*["']?cluster-admin["']?\s*(?:#.*)?$/;
 var everyone = /^\s*(?:-\s+)?name\s*:\s*["']?system:(?:anonymous|unauthenticated|authenticated)["']?\s*(?:#.*)?$/;
 var escalationVerbs = /* @__PURE__ */ new Set(["escalate", "bind", "impersonate"]);
-var commentLine124 = /^\s*#/;
+var commentLine125 = /^\s*#/;
 var kubernetesRbacRule = {
   id: "kubernetes-rbac",
   description: "Flags Kubernetes RBAC that binds cluster-admin, grants roles to everyone, or allows every verb or resource.",
@@ -55305,7 +55371,7 @@ function findGrants(patch) {
     if (startsHunk) {
       key3 = void 0;
     }
-    if (commentLine124.test(content) || content.trim() === "") {
+    if (commentLine125.test(content) || content.trim() === "") {
       continue;
     }
     const indent = content.length - content.trimStart().length;
@@ -55360,7 +55426,7 @@ var dockerChmod = /--chmod=([0-7]{1,4}|[ugoa+=,\-rwxXst]{1,50})(?=\s|$)/g;
 var chmodCall = /\b(?:chmod|Chmod|chmodSync|lchmod|fchmod)\s*\(\s*[^,()]{1,300},\s*(0o?[0-7]{3,4})\b/g;
 var shellUmask = /(?:^|[\s;&|(])umask\s+(0{0,4}[0-7]{1,4})(?=\s|$|[;&|)])/g;
 var umaskCall = /\b(?:umask|Umask)\s*\(\s*(0o?[0-7]{0,4}|0)\s*\)/g;
-var commentLine125 = /^\s*(?:#|\/\/|\*|REM\b|::)/i;
+var commentLine126 = /^\s*(?:#|\/\/|\*|REM\b|::)/i;
 var documentation80 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var filePermissionsRule = {
   id: "file-permissions",
@@ -55375,7 +55441,7 @@ var filePermissionsRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine125.test(content) ? kindsIn(content).map((kind) => ({ line, kind })) : []
+        ({ line, content, added }) => added && !commentLine126.test(content) ? kindsIn(content).map((kind) => ({ line, kind })) : []
       );
       if (found.length === 0) {
         return [];
@@ -55471,7 +55537,7 @@ var weakHash = /\bhashlib\.(?:md5|sha1)\s*\(|\bhashlib\.new\(\s*["'](?:md5|sha1)
 var brokenCipher = /\bcreateCipher(?:iv)?\(\s*["'](?:des|des-ede3?|des3|rc4|rc2|bf|blowfish)(?:-[\w-]{1,20})?["']|\bCipher\.getInstance\(\s*"(?:DES|DESede|TripleDES|RC4|ARCFOUR|RC2|Blowfish)\b|\b(?:DES|DES3|ARC4|ARC2|Blowfish)\.new\(|\b(?:des\.New(?:TripleDES)?Cipher|rc4\.NewCipher)\(|\b(?:DES|TripleDES|RC2)\.Create\(/;
 var ecbMode = /\bMODE_ECB\b|(?<!RSA)\/ECB\/|\bcreateCipher(?:iv)?\(\s*["'][\w-]{1,30}-ecb["']|\bCipher\.getInstance\(\s*"AES"\s*\)|\bCipherMode\.ECB\b|\bmodes\.ECB\(/;
 var weakRandom = /\bMath\.random\(\)|\brandom\.(?:random|randint|randrange|choice|choices|sample|getrandbits)\(|\brand\(\)|\bmt_rand\(/;
-var commentLine126 = /^\s*(?:#|\/\/|\*|--)/;
+var commentLine127 = /^\s*(?:#|\/\/|\*|--)/;
 var minified = /\.min\.(?:js|mjs|cjs)$/i;
 var maxLineLength72 = 500;
 var documentation81 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
@@ -55488,7 +55554,7 @@ var weakCryptoRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine126.test(content) && content.length <= maxLineLength72 ? kindsIn2(content).map((kind) => ({ line, kind })) : []
+        ({ line, content, added }) => added && !commentLine127.test(content) && content.length <= maxLineLength72 ? kindsIn2(content).map((kind) => ({ line, kind })) : []
       );
       if (found.length === 0) {
         return [];
@@ -55547,7 +55613,7 @@ var settings31 = [
   // Nokogiri and libxml-ruby.
   /\bconfig\.(?:noent|dtdload)\b|\b(?:ParseOptions|Options)::(?:NOENT|DTDLOAD)\b/
 ];
-var commentLine127 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine128 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation82 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var xmlExternalEntitiesRule = {
   id: "xml-external-entities",
@@ -55562,7 +55628,7 @@ var xmlExternalEntitiesRule = {
         return [];
       }
       const lines = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine127.test(content) && settings31.some((pattern) => pattern.test(content)) ? [line] : []
+        ({ line, content, added }) => added && !commentLine128.test(content) && settings31.some((pattern) => pattern.test(content)) ? [line] : []
       );
       if (lines.length === 0) {
         return [];
@@ -55611,7 +55677,7 @@ var patterns = [
 var digest = /\bcreate(?:Hash|Hmac)\b|\bhmac\b|\.digest\s*\(/i;
 var allFields = /^\s*fields\s*=\s*["']__all__["']/;
 var filterSet = /\bFilterSet\b|(?:^|\/)filters?\.py$/;
-var commentLine128 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine129 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation83 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var massAssignmentRule = {
   id: "mass-assignment",
@@ -55628,7 +55694,7 @@ var massAssignmentRule = {
       const lines = patchLines(file.patch);
       const filters = filterSet.test(file.path) || lines.some(({ content }) => filterSet.test(content));
       const found = lines.flatMap(({ line, content, added }) => {
-        if (!added || commentLine128.test(content)) {
+        if (!added || commentLine129.test(content)) {
           return [];
         }
         const kinds3 = patterns.filter(([kind, pattern]) => pattern.test(content) && !(kind === "whole-request" && digest.test(content))).map(([kind]) => kind);
@@ -55884,7 +55950,7 @@ var languages8 = [
     )
   }
 ];
-var commentLine129 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine130 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation84 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var minified2 = /\.min\.(?:js|mjs|cjs)$/i;
 var maxLineLength73 = 1e3;
@@ -55902,7 +55968,7 @@ var redosRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(({ line, content, added }) => {
-        if (!added || commentLine129.test(content) || content.length > maxLineLength73) {
+        if (!added || commentLine130.test(content) || content.length > maxLineLength73) {
           return [];
         }
         const group = language.find(content).map(({ pattern, raw }) => ambiguousGroup(raw ? pattern : unescapeString(pattern))).find((match2) => match2 !== void 0);
@@ -55955,7 +56021,7 @@ var patterns2 = [
   // `iex (iwr ...)`, `iex ((New-Object Net.WebClient).DownloadString(...))`
   new RegExp(String.raw`\b(?:iex|Invoke-Expression)\s*\(+\s*(?:New-Object\b[^)]{0,200}\)\.)?${downloader}\b`, "i")
 ];
-var commentLine130 = /^\s*(?:#|\/\/|REM\b|::)/i;
+var commentLine131 = /^\s*(?:#|\/\/|REM\b|::)/i;
 var documentation85 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var firstUrl2 = /\b(https?):\/\/([^\s"'|)/:\\]+)/i;
 var remoteScriptRule = {
@@ -56019,7 +56085,7 @@ function commands3(patch) {
     if (startsHunk) {
       flush();
     }
-    if (commentLine130.test(content)) {
+    if (commentLine131.test(content)) {
       continue;
     }
     const continues = /\\\s*$/.test(content);
@@ -56773,7 +56839,7 @@ var languageStrings = [
   [/\.php$/i, /"[^"]*\$[a-zA-Z_]|"\s*\.\s*\$|\$\w+\s*\.\s*"/],
   [/\.cs$/i, /\$@?"[^"]*\{/]
 ];
-var commentLine131 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine132 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation88 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var sqlInjectionRule = {
   id: "sql-injection",
@@ -56815,7 +56881,7 @@ function findBuiltSql(patch, patterns3) {
     if (startsHunk) {
       pendingCall = void 0;
     }
-    if (commentLine131.test(content)) {
+    if (commentLine132.test(content)) {
       continue;
     }
     const call = sqlCall.exec(content) ?? sqlVariable.exec(content);
@@ -57053,6 +57119,7 @@ var defaultRules = [
   openPackageRegistryRule,
   eksWildcardTrustRule,
   gcpWorkloadIdentityTrustRule,
+  webviewFileAccessRule,
   sqlInjectionRule,
   insecureWebConfigRule,
   weakCryptoRule,
@@ -57563,6 +57630,7 @@ var ruleAreas = {
   "open-package-registry": "supply-chain",
   "eks-wildcard-trust": "infrastructure",
   "gcp-workload-identity-trust": "infrastructure",
+  "webview-file-access": "code",
   "disabled-security-check": "code",
   "hidden-unicode": "code",
   "blanket-suppression": "code",
@@ -57733,6 +57801,7 @@ var ruleQuestions = {
   "open-package-registry": "Who can publish to this registry, and does every push need a login?",
   "eks-wildcard-trust": "Which service account needs this role, and does the trust policy name only that one?",
   "gcp-workload-identity-trust": "Does the pool provider's attribute condition name your own repositories or organization?",
+  "webview-file-access": "Why does a local page in this WebView need to read other files or origins?",
   "disabled-security-check": "Is turning off each security check intended, and limited to where it is needed?",
   "hidden-unicode": "Do the lines with hidden characters do what they appear to do?",
   "blanket-suppression": "Can the blanket suppressions name the rules they skip?",
@@ -57907,6 +57976,7 @@ var ruleSections = {
   "open-package-registry": "Open Package Registries",
   "eks-wildcard-trust": "EKS Roles Any Pod Can Assume",
   "gcp-workload-identity-trust": "Open Workload Identity Pools",
+  "webview-file-access": "WebView File Access",
   "sql-injection": "SQL Injection",
   "insecure-web-config": "Insecure Web Configuration",
   "weak-crypto": "Weak Cryptography",
