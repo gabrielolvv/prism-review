@@ -9243,8 +9243,8 @@ function changedLines(file) {
 }
 
 // src/analysis/finding.ts
-function countBySeverity(findings2, severity) {
-  return findings2.filter((finding2) => finding2.severity === severity).length;
+function countBySeverity(findings3, severity) {
+  return findings3.filter((finding2) => finding2.severity === severity).length;
 }
 
 // node_modules/zod/v4/core/util.js
@@ -15501,6 +15501,7 @@ var ruleIds = [
   "mutable-pending-intent",
   "supabase-missing-rls",
   "default-credentials",
+  "database-api-no-auth",
   "sql-injection",
   "insecure-web-config",
   "weak-crypto",
@@ -16028,6 +16029,9 @@ var prismConfigSchema = object({
       enabled: boolean2().default(true)
     }).prefault({}),
     defaultCredentials: object({
+      enabled: boolean2().default(true)
+    }).prefault({}),
+    databaseApiNoAuth: object({
       enabled: boolean2().default(true)
     }).prefault({}),
     plaintextCredentials: object({
@@ -26765,7 +26769,7 @@ var mcpServerConfigRule = {
       const lineNumbers = found.map(({ line }) => line);
       const { text } = describeLines(lineNumbers);
       const kinds3 = new Set(found.map(({ kind }) => kind));
-      const phrases15 = [
+      const phrases16 = [
         ...kinds3.has("secret") ? [`writes ${named(found, "secret")} in plain text, so the token is committed to the repository, where anyone who can read it, a fork, or its history can use it`] : [],
         ...kinds3.has("unpinned") ? [`starts ${named(found, "unpinned")} without a fixed version, so every start runs whatever was published last, with the tokens, files, and tools the server is given`] : [],
         ...kinds3.has("http") ? [`reaches ${named(found, "http")} over plain HTTP, so anyone on the network can read the requests and change the tool results the model acts on`] : []
@@ -26778,7 +26782,7 @@ var mcpServerConfigRule = {
           file: file.path,
           line: lineNumbers[0],
           lines: lineNumbers,
-          message: `In ${text.charAt(0).toLowerCase()}${text.slice(1)}, the MCP configuration ${listOf(phrases15)}.`,
+          message: `In ${text.charAt(0).toLowerCase()}${text.slice(1)}, the MCP configuration ${listOf(phrases16)}.`,
           recommendation: "Read tokens from the environment or the client's prompts, such as `${env:GITHUB_TOKEN}` or VS Code's `${input:github-token}`, and rotate any token that was committed. Pin server packages and images to a version or digest, such as `@modelcontextprotocol/server-github@2025.4.8` or `image@sha256:...`, and reach remote servers over HTTPS."
         }
       ];
@@ -29510,7 +29514,7 @@ var workflowAllSecretsRule = {
       const lineNumbers = found.map(({ line }) => line);
       const { text } = describeLines(lineNumbers);
       const high3 = found.some((entry3) => entry3.dumped);
-      const phrases15 = [
+      const phrases16 = [
         ...found.some(({ kind }) => kind === "all") ? ["passes every secret at once with `toJSON(secrets)`"] : [],
         ...found.some(({ kind }) => kind === "dynamic") ? ["reads `secrets[...]` with a computed name, which makes GitHub send every secret to the runner"] : []
       ];
@@ -29522,7 +29526,7 @@ var workflowAllSecretsRule = {
           file: file.path,
           line: lineNumbers[0],
           lines: lineNumbers,
-          message: `In ${text.charAt(0).toLowerCase()}${text.slice(1)}, the workflow ${listOf(phrases15)}. Any action or script that runs there can read all of the repository's and organization's secrets, not just the ones the step needs${high3 ? ", and this step writes them to a file or the log, where GitHub's masking of single values can miss them" : ""}.`,
+          message: `In ${text.charAt(0).toLowerCase()}${text.slice(1)}, the workflow ${listOf(phrases16)}. Any action or script that runs there can read all of the repository's and organization's secrets, not just the ones the step needs${high3 ? ", and this step writes them to a file or the log, where GitHub's masking of single values can miss them" : ""}.`,
           recommendation: "Pass each secret the step needs by name, such as `env: NPM_TOKEN: ${{ secrets.NPM_TOKEN }}`, and pick secrets for a matrix or input with a fixed mapping or an environment per target instead of `secrets[...]`."
         }
       ];
@@ -31255,15 +31259,21 @@ var supabaseMissingRlsRule = {
   }
 };
 
-// src/rules/default-credentials.ts
+// src/rules/deployment-paths.ts
 var deploymentFile = /\.(?:ya?ml|env|tf|tfvars|ini|conf|json)$|(?:^|\/)(?:\.env(?:\.[^/]*)?|Dockerfile[^/]*|[^/]*\.dockerfile)$/i;
 var developmentOrExample = /(?:^|[\/_.-])(?:e2e|integ\w*|tests?|testing|testdata|fixtures?|examples?|samples?|demos?|local|dev|development|devcontainer|override|sandbox|playground|tutorials?|workshops?|labs?|ci)(?:[\/_.-]|$)|(?:^|\/)(?:hack|docs?|\.devcontainer|\.github|\.circleci|\.gitlab|\.buildkite|src\/main\/docker)\/|(?:^|\/)(?:\.gitlab-ci\.ya?ml|\.travis\.ya?ml|azure-pipelines[^/]*\.ya?ml|bitbucket-pipelines\.ya?ml|cloudbuild\.ya?ml)$|\.env(?:\.[\w-]+)*\.(?:example|sample|template|tmpl|dist|defaults?)$|\.(?:example|sample|template)\.(?:ya?ml|env)$/i;
-var commentLine114 = /^\s*(?:#|\/\/|;)/;
 var composeFile4 = /(?:^|\/)[^/]*compose[^/]*\.ya?ml$/i;
 var bareEnvFile = /(?:^|\/)\.env$/i;
 var composeServices = /^services:\s*$/m;
 var kubernetesKind = /^kind:/m;
 var deployedPath = /(?:^|[\/_.-])(?:prod|production|deploy\w*|infra\w*|ops|stack|swarm|release|live|hosting|server|servers|vps|k8s|helm)(?:[\/_.-]|$)/i;
+function isLocalStack(path2, content) {
+  const compose = composeFile4.test(path2) || /\.ya?ml$/i.test(path2) && composeServices.test(content) && !kubernetesKind.test(content);
+  return (compose || bareEnvFile.test(path2)) && !deployedPath.test(path2);
+}
+
+// src/rules/default-credentials.ts
+var commentLine114 = /^\s*(?:#|\/\/|;)/;
 var services = [
   { name: "Grafana", admin: true, variables: /^(?:GF_SECURITY_ADMIN_PASSWORD|admin_password|adminPassword)$/, defaults: /^(?:admin|grafana|password|prom-operator)$/i },
   { name: "MinIO", admin: true, variables: /^(?:MINIO_ROOT_PASSWORD|MINIO_SECRET_KEY|rootPassword|secretKey)$/, defaults: /^(?:minioadmin|minio123|minio|password)$/i },
@@ -31341,9 +31351,7 @@ var defaultCredentialsRule = {
         return [];
       }
       const lines = patchLines(file.patch);
-      const content = lines.map((entry3) => entry3.content).join("\n");
-      const compose = composeFile4.test(file.path) || /\.ya?ml$/i.test(file.path) && composeServices.test(content) && !kubernetesKind.test(content);
-      if ((compose || bareEnvFile.test(file.path)) && !deployedPath.test(file.path)) {
+      if (isLocalStack(file.path, lines.map((entry3) => entry3.content).join("\n"))) {
         return [];
       }
       const found = settings29(lines, file.path);
@@ -31364,6 +31372,98 @@ var defaultCredentialsRule = {
           lines: lineNumbers,
           message: `${text} ${plural ? "set" : "sets"} ${listOf(names2)} to the default password ${names2.length === 1 ? "it ships" : "they ship"} with, which attackers and scanners try first. Anyone who reaches the service logs in as its administrator${admin ? ", and from its console can read the data, change the configuration, and often run code" : " and can read and change every database"}.`,
           recommendation: "Generate a long random password for each deployment, keep it in a secret store or a Kubernetes Secret, and pass it in with `secretKeyRef`, an `env_file` kept out of Git, or the chart's `existingSecret`. Rotate it on any deployment that already ran with the default."
+        }
+      ];
+    });
+  }
+};
+
+// src/rules/database-api-no-auth.ts
+var phpFile = /(?:^|\/)config\.(?:inc|user\.inc)\.php$/i;
+var commentLine115 = /^\s*(?:#|\/\/|;|\*)/;
+var hasuraEngine = /\b(?:image|repository)["']?\s*:\s*["']?(?:[\w.-]+\/)?hasura\/graphql-engine\b|^\s*-?\s*["']?HASURA_GRAPHQL_(?:DATABASE_URL|METADATA_DATABASE_URL|PG_DATABASE_URL)["']?\s*[:=]|^\s*-?\s*name:\s*["']?HASURA_GRAPHQL_(?:DATABASE_URL|METADATA_DATABASE_URL|PG_DATABASE_URL)\b/;
+var hasuraMetadata = /(?:^|\/)metadata\//i;
+var dockerfile = /(?:^|\/)(?:Dockerfile[^/]*|[^/]*\.dockerfile)$/i;
+var installedPackages3 = /(?:^|\/)(?:vendor|node_modules|third_party|\.devilbox)\//i;
+var hasuraSecret = /\bHASURA_GRAPHQL_ADMIN_SECRET\b|\bHASURA_GRAPHQL_ACCESS_KEY\b|\badminSecret\b|--admin-secret\b/;
+var postgrestAnon = /\b(?:PGRST_DB_ANON_ROLE|db-anon-role)["']?\s*[:=]\s*["']?(?:postgres|supabase_admin|root|admin|superuser)["']?(?:\s|$|,)/;
+var mongoExpressNoAuth = /\bME_CONFIG_BASICAUTH(?:_ENABLED)?["']?\s*[:=]\s*["']?(?:false|0|no)\b/i;
+var pgwebImage = /\bsosedoff\/pgweb\b|\bpgweb\s+--(?:url|host|bind)\b/;
+var pgwebDatabase = /\b(?:PGWEB_DATABASE_URL|DATABASE_URL)\b|--url[=\s]|--host[=\s]/;
+var pgwebAuth = /--auth-user\b|\bPGWEB_AUTH_USER\b|\bAUTH_USER\b/;
+var phpMyAdminNoPassword = /\['AllowNoPassword'\]\s*=\s*true\b/i;
+var phpMyAdminArbitrary = /\bPMA_ARBITRARY["']?\s*[:=]\s*["']?1\b/;
+function findings2(path2, lines) {
+  const text = lines.map(({ content }) => content).join("\n");
+  const found = [];
+  const firstAdded = (pattern) => lines.find(({ content, added }) => added && !commentLine115.test(content) && pattern.test(content));
+  if (!dockerfile.test(path2) && !hasuraMetadata.test(path2) && lines.some(({ content }) => hasuraEngine.test(content)) && !hasuraSecret.test(text)) {
+    const line = firstAdded(hasuraEngine);
+    if (line !== void 0) {
+      found.push({ line: line.line, kind: "hasura" });
+    }
+  }
+  if (pgwebImage.test(text) && pgwebDatabase.test(text) && !pgwebAuth.test(text)) {
+    const line = firstAdded(pgwebImage);
+    if (line !== void 0) {
+      found.push({ line: line.line, kind: "pgweb" });
+    }
+  }
+  for (const { line, content, added } of lines) {
+    if (!added || commentLine115.test(content)) {
+      continue;
+    }
+    if (postgrestAnon.test(content)) {
+      found.push({ line, kind: "postgrest" });
+    } else if (mongoExpressNoAuth.test(content)) {
+      found.push({ line, kind: "mongoExpress" });
+    } else if ((phpFile.test(path2) || dockerfile.test(path2)) && phpMyAdminNoPassword.test(content) || phpMyAdminArbitrary.test(content)) {
+      found.push({ line, kind: "phpMyAdmin" });
+    }
+  }
+  return found;
+}
+var phrases15 = {
+  hasura: "runs Hasura without `HASURA_GRAPHQL_ADMIN_SECRET`, so every request is treated as its admin",
+  postgrest: "runs PostgREST with a superuser as the role for anonymous requests",
+  mongoExpress: "turns mongo-express's login off",
+  pgweb: "connects pgweb to a database without a login of its own",
+  phpMyAdmin: "lets phpMyAdmin accept accounts without a password or connect to any server a visitor names"
+};
+var databaseApiNoAuthRule = {
+  id: "database-api-no-auth",
+  description: "Flags database APIs and admin consoles deployed without a login: Hasura without an admin secret, PostgREST serving anonymous requests as a superuser, mongo-express with basic auth off, pgweb without `--auth-user`, and phpMyAdmin with `AllowNoPassword` or `PMA_ARBITRARY`.",
+  run({ files, config: config3 }) {
+    if (!config3.rules.databaseApiNoAuth.enabled) {
+      return [];
+    }
+    const testGlobs = config3.rules.missingTests.testGlobs;
+    return files.flatMap((file) => {
+      if (!(deploymentFile.test(file.path) || phpFile.test(file.path)) || file.patch === void 0 || developmentOrExample.test(file.path) || installedPackages3.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
+        return [];
+      }
+      const lines = patchLines(file.patch);
+      if (isLocalStack(file.path, lines.map(({ content }) => content).join("\n"))) {
+        return [];
+      }
+      const found = findings2(file.path, lines);
+      if (found.length === 0) {
+        return [];
+      }
+      const lineNumbers = [...new Set(found.map(({ line }) => line))].sort((left, right) => left - right);
+      const { text } = describeLines(lineNumbers);
+      const kinds3 = Object.keys(phrases15).filter((kind) => found.some((entry3) => entry3.kind === kind));
+      return [
+        {
+          ruleId: "database-api-no-auth",
+          title: "Database API or console without a login",
+          // phpMyAdmin's settings still leave its login page in front of accounts with passwords.
+          severity: kinds3.every((kind) => kind === "phpMyAdmin") ? "warning" : "high",
+          file: file.path,
+          line: lineNumbers[0],
+          lines: lineNumbers,
+          message: `In ${text.charAt(0).toLowerCase()}${text.slice(1)}, the change ${listOf(kinds3.map((kind) => phrases15[kind]))}. Anyone who reaches it can read, change, and delete the database's data, and often run SQL or change its schema.`,
+          recommendation: "Set a long random `HASURA_GRAPHQL_ADMIN_SECRET` and a JWT or webhook for users, give PostgREST a dedicated `anon` role with only the grants anonymous users need, keep mongo-express's basic auth and pgweb's `--auth-user` on, and turn off phpMyAdmin's `AllowNoPassword` and `PMA_ARBITRARY`. Keep admin consoles on a private network or behind your single sign-on."
         }
       ];
     });
@@ -31437,7 +31537,7 @@ var migrationName = /(?:^|\/)versions\/[^/]+$|(?:^|\/)[Vv]?\d[^/]*$/;
 var rollbackFile = /(?:^|[._/-])down\.sql$|(?:^|\/)U\d[^/]*__[^/]*\.sql$/i;
 var rollbackStart = /^\s*(?:def\s+(?:self\.)?down(?:grade)?\b|(?:(?:public|protected|private|internal|override|static|async|export|function|void)\s+)*[Dd]own\s*\(|(?:module\.)?exports\.down\s*=|down\s*:\s*(?:async\s*)?(?:function\b|\()|func\s+(?:[Dd]own\w*|\w*Down\w*)\s*\()|^\s*--\s*(?:\+(?:goose|migrate)\s+down|migrate:down)\b/i;
 var forwardStart = /^\s*(?:def\s+(?:self\.)?(?:up(?:grade)?|change)\b|(?:(?:public|protected|private|internal|override|static|async|export|function|void)\s+)*[Uu]p\s*\(|(?:module\.)?exports\.up\s*=|up\s*:\s*(?:async\s*)?(?:function\b|\()|func\s+(?:[Uu]p\w*|\w*Up\w*)\s*\()|^\s*--\s*(?:\+(?:goose|migrate)\s+up|migrate:up)\b/i;
-var commentLine115 = /^\s*(?:--|#|\/\/|\/\*|\*)/;
+var commentLine116 = /^\s*(?:--|#|\/\/|\/\*|\*)/;
 var operationDefinition = /^\s*(?:class|def|module|raise|throw)\s/;
 var definition3 = /^(\s*)(?:(?:public|protected|private|internal|override|static|async|export|void)\s+)*(?:def\s+(?:self\.)?|function\s+|func\s+(?:\([^)]*\)\s*)?)(\w+)/;
 var destructiveMigrationRule = {
@@ -31495,7 +31595,7 @@ function findChanges(path2, patch) {
     if (sql) {
       ({ code: code4, inBlockComment } = stripSqlComments(content, inBlockComment));
     }
-    if (!added || rollbackIndent !== void 0 || commentLine115.test(code4) || operationDefinition.test(code4)) {
+    if (!added || rollbackIndent !== void 0 || commentLine116.test(code4) || operationDefinition.test(code4)) {
       continue;
     }
     for (const { kind, pattern } of kinds) {
@@ -31592,7 +31692,7 @@ var csrf = {
   ]
 };
 var checks = [tls, token, csrf];
-var commentLine116 = /^\s*(?:#|\/\/|\/\*|\*)/;
+var commentLine117 = /^\s*(?:#|\/\/|\/\*|\*)/;
 var importLine2 = /^\s*(?:from\s+[\w.]+\s+import|import)\b/;
 var definitionLine3 = /^\s*(?:func\s|(?:(?:public|protected|private|internal|abstract|final|static|sealed|open|data)\s+)*(?:class|interface|enum|record|object)\s+\w)/;
 var documentation77 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
@@ -31609,7 +31709,7 @@ var disabledSecurityCheckRule = {
         return [];
       }
       const found = addedLines(file.patch).flatMap(
-        ({ line, content }) => commentLine116.test(content) || importLine2.test(content) || definitionLine3.test(content) ? [] : checksIn(content).map((check) => ({ line, check }))
+        ({ line, content }) => commentLine117.test(content) || importLine2.test(content) || definitionLine3.test(content) ? [] : checksIn(content).map((check) => ({ line, check }))
       );
       if (found.length === 0) {
         return [];
@@ -33467,7 +33567,7 @@ var kinds2 = [
 var capabilityKind = kinds2[1];
 var capabilityItem = /^\s*-\s*["']?(?:CAP_)?(?:ALL|SYS_ADMIN)["']?\s*(?:#.*)?$/;
 var mappingKey = /^\s*([\w-]+)\s*:\s*(?:#.*)?$/;
-var commentLine117 = /^\s*#/;
+var commentLine118 = /^\s*#/;
 var documentation78 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var privilegedContainerRule = {
   id: "privileged-container",
@@ -33511,7 +33611,7 @@ function findSettings2(patch) {
     if (startsHunk) {
       listKey2 = "";
     }
-    if (commentLine117.test(content)) {
+    if (commentLine118.test(content)) {
       continue;
     }
     const key2 = mappingKey.exec(content)?.[1];
@@ -33543,9 +33643,9 @@ var labels20 = {
   "secret-variable": "a secret in `ENV` or `ARG`, which the image and its history keep",
   "root-user": "a final `USER` that runs the image as root"
 };
-var dockerfile = /(?:^|\/)(?:(?:Dockerfile|Containerfile)(?:\.[\w.-]{1,100})?|[\w.-]{1,100}\.(?:dockerfile|containerfile))$/i;
+var dockerfile2 = /(?:^|\/)(?:(?:Dockerfile|Containerfile)(?:\.[\w.-]{1,100})?|[\w.-]{1,100}\.(?:dockerfile|containerfile))$/i;
 var instruction = /^\s*([A-Za-z]{2,11})\s+(.*)$/;
-var commentLine118 = /^\s*#/;
+var commentLine119 = /^\s*#/;
 var secretWords3 = /* @__PURE__ */ new Set(["password", "passwd", "secret", "token", "apikey", "credential", "credentials"]);
 var secretPairs3 = [
   ["api", "key"],
@@ -33563,7 +33663,7 @@ var dockerfileRiskRule = {
     }
     const testGlobs = config3.rules.missingTests.testGlobs;
     return files.flatMap((file) => {
-      if (file.patch === void 0 || !dockerfile.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
+      if (file.patch === void 0 || !dockerfile2.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
         return [];
       }
       const found = findRisks(file.patch);
@@ -33621,7 +33721,7 @@ function readInstructions(patch) {
     if (startsHunk) {
       current = void 0;
     }
-    if (commentLine118.test(content)) {
+    if (commentLine119.test(content)) {
       continue;
     }
     const continues = /\\\s*$/.test(content);
@@ -33711,7 +33811,7 @@ var settings30 = [
   }
 ];
 var allowsEverything = settings30[0];
-var commentLine119 = /^\s*(?:#|\/\/)/;
+var commentLine120 = /^\s*(?:#|\/\/)/;
 var effect2 = /\b[Ee]ffect["']?\s*[=:]\s*["']?(Allow|Deny)\b/;
 var statementReach = 15;
 var insecureInfrastructureRule = {
@@ -33752,7 +33852,7 @@ var insecureInfrastructureRule = {
 function findSettings3(lines, terraform2) {
   const found = [];
   for (const [index, { line, content, added }] of lines.entries()) {
-    if (!added || commentLine119.test(content)) {
+    if (!added || commentLine120.test(content)) {
       continue;
     }
     for (const setting of settings30) {
@@ -33811,7 +33911,7 @@ var wildcard = /^["']?\*["']?$/;
 var clusterAdmin2 = /^\s*name\s*:\s*["']?cluster-admin["']?\s*(?:#.*)?$/;
 var everyone = /^\s*(?:-\s+)?name\s*:\s*["']?system:(?:anonymous|unauthenticated|authenticated)["']?\s*(?:#.*)?$/;
 var escalationVerbs = /* @__PURE__ */ new Set(["escalate", "bind", "impersonate"]);
-var commentLine120 = /^\s*#/;
+var commentLine121 = /^\s*#/;
 var kubernetesRbacRule = {
   id: "kubernetes-rbac",
   description: "Flags Kubernetes RBAC that binds cluster-admin, grants roles to everyone, or allows every verb or resource.",
@@ -33860,7 +33960,7 @@ function findGrants(patch) {
     if (startsHunk) {
       key2 = void 0;
     }
-    if (commentLine120.test(content) || content.trim() === "") {
+    if (commentLine121.test(content) || content.trim() === "") {
       continue;
     }
     const indent = content.length - content.trimStart().length;
@@ -33915,7 +34015,7 @@ var dockerChmod = /--chmod=([0-7]{1,4}|[ugoa+=,\-rwxXst]{1,50})(?=\s|$)/g;
 var chmodCall = /\b(?:chmod|Chmod|chmodSync|lchmod|fchmod)\s*\(\s*[^,()]{1,300},\s*(0o?[0-7]{3,4})\b/g;
 var shellUmask = /(?:^|[\s;&|(])umask\s+(0{0,4}[0-7]{1,4})(?=\s|$|[;&|)])/g;
 var umaskCall = /\b(?:umask|Umask)\s*\(\s*(0o?[0-7]{0,4}|0)\s*\)/g;
-var commentLine121 = /^\s*(?:#|\/\/|\*|REM\b|::)/i;
+var commentLine122 = /^\s*(?:#|\/\/|\*|REM\b|::)/i;
 var documentation80 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var filePermissionsRule = {
   id: "file-permissions",
@@ -33930,7 +34030,7 @@ var filePermissionsRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine121.test(content) ? kindsIn(content).map((kind) => ({ line, kind })) : []
+        ({ line, content, added }) => added && !commentLine122.test(content) ? kindsIn(content).map((kind) => ({ line, kind })) : []
       );
       if (found.length === 0) {
         return [];
@@ -34026,7 +34126,7 @@ var weakHash = /\bhashlib\.(?:md5|sha1)\s*\(|\bhashlib\.new\(\s*["'](?:md5|sha1)
 var brokenCipher = /\bcreateCipher(?:iv)?\(\s*["'](?:des|des-ede3?|des3|rc4|rc2|bf|blowfish)(?:-[\w-]{1,20})?["']|\bCipher\.getInstance\(\s*"(?:DES|DESede|TripleDES|RC4|ARCFOUR|RC2|Blowfish)\b|\b(?:DES|DES3|ARC4|ARC2|Blowfish)\.new\(|\b(?:des\.New(?:TripleDES)?Cipher|rc4\.NewCipher)\(|\b(?:DES|TripleDES|RC2)\.Create\(/;
 var ecbMode = /\bMODE_ECB\b|(?<!RSA)\/ECB\/|\bcreateCipher(?:iv)?\(\s*["'][\w-]{1,30}-ecb["']|\bCipher\.getInstance\(\s*"AES"\s*\)|\bCipherMode\.ECB\b|\bmodes\.ECB\(/;
 var weakRandom = /\bMath\.random\(\)|\brandom\.(?:random|randint|randrange|choice|choices|sample|getrandbits)\(|\brand\(\)|\bmt_rand\(/;
-var commentLine122 = /^\s*(?:#|\/\/|\*|--)/;
+var commentLine123 = /^\s*(?:#|\/\/|\*|--)/;
 var minified = /\.min\.(?:js|mjs|cjs)$/i;
 var maxLineLength72 = 500;
 var documentation81 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
@@ -34043,7 +34143,7 @@ var weakCryptoRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine122.test(content) && content.length <= maxLineLength72 ? kindsIn2(content).map((kind) => ({ line, kind })) : []
+        ({ line, content, added }) => added && !commentLine123.test(content) && content.length <= maxLineLength72 ? kindsIn2(content).map((kind) => ({ line, kind })) : []
       );
       if (found.length === 0) {
         return [];
@@ -34102,7 +34202,7 @@ var settings31 = [
   // Nokogiri and libxml-ruby.
   /\bconfig\.(?:noent|dtdload)\b|\b(?:ParseOptions|Options)::(?:NOENT|DTDLOAD)\b/
 ];
-var commentLine123 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine124 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation82 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var xmlExternalEntitiesRule = {
   id: "xml-external-entities",
@@ -34117,7 +34217,7 @@ var xmlExternalEntitiesRule = {
         return [];
       }
       const lines = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine123.test(content) && settings31.some((pattern) => pattern.test(content)) ? [line] : []
+        ({ line, content, added }) => added && !commentLine124.test(content) && settings31.some((pattern) => pattern.test(content)) ? [line] : []
       );
       if (lines.length === 0) {
         return [];
@@ -34166,7 +34266,7 @@ var patterns = [
 var digest = /\bcreate(?:Hash|Hmac)\b|\bhmac\b|\.digest\s*\(/i;
 var allFields = /^\s*fields\s*=\s*["']__all__["']/;
 var filterSet = /\bFilterSet\b|(?:^|\/)filters?\.py$/;
-var commentLine124 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine125 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation83 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var massAssignmentRule = {
   id: "mass-assignment",
@@ -34183,7 +34283,7 @@ var massAssignmentRule = {
       const lines = patchLines(file.patch);
       const filters = filterSet.test(file.path) || lines.some(({ content }) => filterSet.test(content));
       const found = lines.flatMap(({ line, content, added }) => {
-        if (!added || commentLine124.test(content)) {
+        if (!added || commentLine125.test(content)) {
           return [];
         }
         const kinds3 = patterns.filter(([kind, pattern]) => pattern.test(content) && !(kind === "whole-request" && digest.test(content))).map(([kind]) => kind);
@@ -34439,7 +34539,7 @@ var languages8 = [
     )
   }
 ];
-var commentLine125 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine126 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation84 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var minified2 = /\.min\.(?:js|mjs|cjs)$/i;
 var maxLineLength73 = 1e3;
@@ -34457,7 +34557,7 @@ var redosRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(({ line, content, added }) => {
-        if (!added || commentLine125.test(content) || content.length > maxLineLength73) {
+        if (!added || commentLine126.test(content) || content.length > maxLineLength73) {
           return [];
         }
         const group = language.find(content).map(({ pattern, raw }) => ambiguousGroup(raw ? pattern : unescapeString(pattern))).find((match2) => match2 !== void 0);
@@ -34510,7 +34610,7 @@ var patterns2 = [
   // `iex (iwr ...)`, `iex ((New-Object Net.WebClient).DownloadString(...))`
   new RegExp(String.raw`\b(?:iex|Invoke-Expression)\s*\(+\s*(?:New-Object\b[^)]{0,200}\)\.)?${downloader}\b`, "i")
 ];
-var commentLine126 = /^\s*(?:#|\/\/|REM\b|::)/i;
+var commentLine127 = /^\s*(?:#|\/\/|REM\b|::)/i;
 var documentation85 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var firstUrl2 = /\b(https?):\/\/([^\s"'|)/:\\]+)/i;
 var remoteScriptRule = {
@@ -34574,7 +34674,7 @@ function commands3(patch) {
     if (startsHunk) {
       flush();
     }
-    if (commentLine126.test(content)) {
+    if (commentLine127.test(content)) {
       continue;
     }
     const continues = /\\\s*$/.test(content);
@@ -35328,7 +35428,7 @@ var languageStrings = [
   [/\.php$/i, /"[^"]*\$[a-zA-Z_]|"\s*\.\s*\$|\$\w+\s*\.\s*"/],
   [/\.cs$/i, /\$@?"[^"]*\{/]
 ];
-var commentLine127 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine128 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation88 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var sqlInjectionRule = {
   id: "sql-injection",
@@ -35370,7 +35470,7 @@ function findBuiltSql(patch, patterns3) {
     if (startsHunk) {
       pendingCall = void 0;
     }
-    if (commentLine127.test(content)) {
+    if (commentLine128.test(content)) {
       continue;
     }
     const call = sqlCall.exec(content) ?? sqlVariable.exec(content);
@@ -35604,6 +35704,7 @@ var defaultRules = [
   mutablePendingIntentRule,
   supabaseMissingRlsRule,
   defaultCredentialsRule,
+  databaseApiNoAuthRule,
   sqlInjectionRule,
   insecureWebConfigRule,
   weakCryptoRule,
@@ -35650,11 +35751,11 @@ var marker = /prism-review-ignore\s+([\w-]+(?:\s*,\s*[\w-]+)*)\s*(?:--|:)(.*)$/;
 var closer = /(?:\*\/|-->|%>|#>)\s*$/;
 var maxReasonLength = 200;
 var standalone = /^\s*(?:#|\/\/|\/\*+|--|<!--|;|%|<%#|\{\/\*|'|REM\b)?\s*prism-review-ignore\b/i;
-function applySuppressions(files, findings2, protectedRules) {
+function applySuppressions(files, findings3, protectedRules) {
   const markers = findMarkers2(files);
   const kept = [];
   const suppressed = [];
-  for (const finding2 of findings2) {
+  for (const finding2 of findings3) {
     const reason = protectedRules.has(finding2.ruleId) ? void 0 : reasonFor(finding2, markers);
     if (reason === void 0) {
       kept.push(finding2);
@@ -35727,11 +35828,11 @@ function analyzePullRequest(files, config3, options = {}) {
     })
   ).flatMap((finding2) => applySeverityOverride(finding2, config3, pathOverrides)).sort((left, right) => compareSeverity(left.severity, right.severity));
   const protectedRules = new Set(rules.filter((rule) => rule.seesIgnoredFiles).map((rule) => rule.id));
-  const { kept: findings2, suppressed } = applySuppressions(files, all2, protectedRules);
+  const { kept: findings3, suppressed } = applySuppressions(files, all2, protectedRules);
   return {
-    summary: buildSummary(reviewed3.length, ignoredByConfig.size, generated.size, findings2, suppressed.length),
-    riskLevel: calculateRiskLevel(reviewed3, findings2, config3),
-    findings: findings2,
+    summary: buildSummary(reviewed3.length, ignoredByConfig.size, generated.size, findings3, suppressed.length),
+    riskLevel: calculateRiskLevel(reviewed3, findings3, config3),
+    findings: findings3,
     suppressed,
     ...nonEmpty("dependencyChanges", dependencyChanges(reviewed3))
   };
@@ -35765,22 +35866,22 @@ function applySeverityOverride(finding2, config3, pathOverrides) {
   }
   return override === "off" ? [] : [{ ...finding2, severity: override }];
 }
-function buildSummary(reviewedCount, ignoredCount, generatedCount, findings2, suppressedCount) {
+function buildSummary(reviewedCount, ignoredCount, generatedCount, findings3, suppressedCount) {
   const ignored = ignoredCount > 0 ? `, ${ignoredCount} more ignored by ignorePaths` : "";
   const generated = generatedCount > 0 ? `, ${generatedCount} more generated or vendored` : "";
   const reviewed3 = `Reviewed ${reviewedCount} changed file(s)${ignored}${generated}.`;
-  const found = findings2.length === 0 ? "No configured risk signals were detected." : `Found ${countBySeverity(findings2, "high")} high-risk and ${countBySeverity(findings2, "warning")} warning-level signal(s).`;
+  const found = findings3.length === 0 ? "No configured risk signals were detected." : `Found ${countBySeverity(findings3, "high")} high-risk and ${countBySeverity(findings3, "warning")} warning-level signal(s).`;
   const suppressed = suppressedCount > 0 ? ` ${suppressedCount} finding(s) were suppressed inline.` : "";
   return `${reviewed3} ${found}${suppressed}`;
 }
-function calculateRiskLevel(files, findings2, config3) {
-  if (findings2.some((finding2) => finding2.severity === "high")) {
+function calculateRiskLevel(files, findings3, config3) {
+  if (findings3.some((finding2) => finding2.severity === "high")) {
     return "high";
   }
   const totalChangedLines = files.reduce((total, file) => total + changedLines(file), 0);
   const largeDiff = config3.risk.largeDiff;
   const sizeCounts = config3.severity["large-diff"] !== "off";
-  if (countBySeverity(findings2, "warning") >= 2 || sizeCounts && (files.length > largeDiff.maxFiles || totalChangedLines > largeDiff.maxChangedLines)) {
+  if (countBySeverity(findings3, "warning") >= 2 || sizeCounts && (files.length > largeDiff.maxFiles || totalChangedLines > largeDiff.maxChangedLines)) {
     return "medium";
   }
   return "low";
@@ -36235,6 +36336,7 @@ var ruleAreas = {
   "mutable-pending-intent": "code",
   "supabase-missing-rls": "code",
   "default-credentials": "secrets",
+  "database-api-no-auth": "infrastructure",
   "disabled-security-check": "code",
   "hidden-unicode": "code",
   "blanket-suppression": "code",
@@ -36436,6 +36538,7 @@ var ruleQuestions = {
   "mutable-pending-intent": "Can this PendingIntent be immutable, or its Intent name the component it goes to?",
   "supabase-missing-rls": "Does this table have row level security and a policy for each role that may use it?",
   "default-credentials": "Does each deployment get its own random password from a secret store?",
+  "database-api-no-auth": "Who can reach this database API or console, and what login stands in front of it?",
   "disabled-security-check": "Is turning off each security check intended, and limited to where it is needed?",
   "hidden-unicode": "Do the lines with hidden characters do what they appear to do?",
   "blanket-suppression": "Can the blanket suppressions name the rules they skip?",
@@ -36455,9 +36558,9 @@ var defaultQuestions = [
   "Are new dependencies necessary and trusted?"
 ];
 var maxQuestions = 8;
-function checklistQuestions(findings2, extra = []) {
+function checklistQuestions(findings3, extra = []) {
   const areaIndex = (finding2) => areas.findIndex((area) => area.id === areaOf(finding2.ruleId));
-  const ordered = [...findings2].sort(
+  const ordered = [...findings3].sort(
     (left, right) => compareSeverity(left.severity, right.severity) || areaIndex(left) - areaIndex(right)
   );
   const asked = /* @__PURE__ */ new Set();
@@ -36606,6 +36709,7 @@ var ruleSections = {
   "mutable-pending-intent": "Mutable PendingIntents",
   "supabase-missing-rls": "Supabase Tables Without Row Level Security",
   "default-credentials": "Default Passwords",
+  "database-api-no-auth": "Database APIs Without a Login",
   "sql-injection": "SQL Injection",
   "insecure-web-config": "Insecure Web Configuration",
   "weak-crypto": "Weak Cryptography",
@@ -36650,12 +36754,12 @@ function fingerprint(finding2) {
   const hash = (0, import_node_crypto.createHash)("sha256").update(JSON.stringify([finding2.file ?? "", finding2.title])).digest("hex");
   return `${finding2.ruleId}:${hash.slice(0, 12)}`;
 }
-function renderState(findings2) {
-  if (findings2.length > maxRecorded) {
+function renderState(findings3) {
+  if (findings3.length > maxRecorded) {
     return `<!-- ${STATE_MARKER} v1 incomplete -->`;
   }
   const byRule = /* @__PURE__ */ new Map();
-  for (const finding2 of findings2) {
+  for (const finding2 of findings3) {
     const [ruleId = "", hash = ""] = fingerprint(finding2).split(":");
     if (rulePattern.test(ruleId)) {
       byRule.set(ruleId, [...byRule.get(ruleId) ?? [], hash]);
@@ -36664,10 +36768,10 @@ function renderState(findings2) {
   const entries = [...byRule].map(([ruleId, hashes]) => `${ruleId}:${hashes.join(",")}`);
   return `<!-- ${STATE_MARKER} v1${entries.map((entry3) => ` ${entry3}`).join("")} -->`;
 }
-function compareWithPrevious(findings2, previous) {
+function compareWithPrevious(findings3, previous) {
   const remaining = new Map(previous);
   const fresh = /* @__PURE__ */ new Set();
-  for (const finding2 of findings2) {
+  for (const finding2 of findings3) {
     const key2 = fingerprint(finding2);
     const count = remaining.get(key2) ?? 0;
     if (count > 0) {
@@ -36693,17 +36797,17 @@ function compareWithPrevious(findings2, previous) {
 // src/reporting/render-markdown.ts
 var PRISM_COMMENT_MARKER = "<!-- prism-review-comment -->";
 function renderMarkdown(result, options = { includeLowSeverity: false }) {
-  const findings2 = options.includeLowSeverity ? result.findings : result.findings.filter((finding2) => finding2.severity !== "info");
+  const findings3 = options.includeLowSeverity ? result.findings : result.findings.filter((finding2) => finding2.severity !== "info");
   const suppressed = renderSuppressed(result.suppressed ?? []);
   const dependencies2 = options.dependencyChanges === false ? [] : renderDependencyChanges(result.dependencyChanges ?? []);
   const aiSummary = options.aiSummary === void 0 ? [] : renderAiSummary(options.aiSummary);
-  const comparison = options.previous === void 0 ? void 0 : compareWithPrevious(findings2, options.previous);
+  const comparison = options.previous === void 0 ? void 0 : compareWithPrevious(findings3, options.previous);
   const changes = comparison === void 0 ? [] : [renderChanges(comparison), ""];
-  const state = options.recordState ? ["", renderState(findings2)] : [];
+  const state = options.recordState ? ["", renderState(findings3)] : [];
   const owners = (finding2) => finding2.file === void 0 || options.ownersOf === void 0 ? [] : options.ownersOf(finding2.file);
   const checklist = [
-    ...checklistQuestions(findings2).map((question) => `- ${escapeText(question)}`),
-    ...renderOwnersQuestion(findings2.flatMap(owners)),
+    ...checklistQuestions(findings3).map((question) => `- ${escapeText(question)}`),
+    ...renderOwnersQuestion(findings3.flatMap(owners)),
     ...(options.checklist ?? []).map((question) => `- ${escapeText(question)}`)
   ];
   const budget = maxFindingsLength - [...aiSummary, ...suppressed, ...dependencies2, ...changes, ...state, ...checklist].join("\n").length;
@@ -36722,8 +36826,8 @@ function renderMarkdown(result, options = { includeLowSeverity: false }) {
     "### Findings",
     "",
     ...changes,
-    findings2.length === 0 ? "No warning or high-risk findings were detected." : renderFindings(
-      findings2,
+    findings3.length === 0 ? "No warning or high-risk findings were detected." : renderFindings(
+      findings3,
       budget,
       (finding2) => renderFinding(finding2, comparison?.isNew(finding2) ?? false, owners(finding2))
     ),
@@ -36772,11 +36876,11 @@ function renderChanges({ newCount, noLongerReported }) {
 }
 var maxFindingsLength = 55e3;
 var groupingReserve = 1e3;
-function renderFindings(findings2, budget, render2) {
-  const grouped = new Set(findings2.map((finding2) => areaOf(finding2.ruleId))).size > 1;
+function renderFindings(findings3, budget, render2) {
+  const grouped = new Set(findings3.map((finding2) => areaOf(finding2.ruleId))).size > 1;
   const shown2 = [];
   let length = 0;
-  for (const finding2 of findings2) {
+  for (const finding2 of findings3) {
     const block = render2(finding2);
     if (length + block.length > budget - (grouped ? groupingReserve : 0)) {
       break;
@@ -36784,8 +36888,8 @@ function renderFindings(findings2, budget, render2) {
     shown2.push({ finding: finding2, block });
     length += block.length + 2;
   }
-  const rendered2 = grouped ? renderGroups(findings2, shown2) : shown2.map(({ block }) => block);
-  const hidden = findings2.length - shown2.length;
+  const rendered2 = grouped ? renderGroups(findings3, shown2) : shown2.map(({ block }) => block);
+  const hidden = findings3.length - shown2.length;
   if (hidden > 0) {
     rendered2.push(
       `${hidden} more finding(s) are not shown here to keep the comment within GitHub's size limit. Enable annotations or run the CLI to see every finding.`
@@ -36793,23 +36897,23 @@ function renderFindings(findings2, budget, render2) {
   }
   return rendered2.join("\n\n");
 }
-function renderGroups(findings2, shown2) {
+function renderGroups(findings3, shown2) {
   const groups = areas.map((area) => ({
     area,
-    all: findings2.filter((finding2) => areaOf(finding2.ruleId) === area.id),
+    all: findings3.filter((finding2) => areaOf(finding2.ruleId) === area.id),
     blocks: shown2.filter(({ finding: finding2 }) => areaOf(finding2.ruleId) === area.id).map(({ block }) => block)
   })).filter((group) => group.all.length > 0).sort((left, right) => compareSeverity(topSeverity(left.all), topSeverity(right.all)));
   const overview = groups.map(({ area, all: all2 }) => `${area.title} (${all2.length})`).join(", ");
   return [
-    `${findings2.length} findings in ${groups.length} areas: ${overview}.`,
+    `${findings3.length} findings in ${groups.length} areas: ${overview}.`,
     ...groups.filter((group) => group.blocks.length > 0).map(({ area, all: all2, blocks }) => {
       const count = blocks.length === all2.length ? `${all2.length}` : `${blocks.length} of ${all2.length} shown`;
       return [`### ${area.title} (${count})`, ...blocks].join("\n\n");
     })
   ];
 }
-function topSeverity(findings2) {
-  return findings2.map((finding2) => finding2.severity).sort(compareSeverity)[0] ?? "info";
+function topSeverity(findings3) {
+  return findings3.map((finding2) => finding2.severity).sort(compareSeverity)[0] ?? "info";
 }
 var maxDependencyRows = 30;
 var maxDependencyLength = 8e3;
@@ -36921,11 +37025,11 @@ var securityAreas = /* @__PURE__ */ new Set(["secrets", "supply-chain", "infrast
 var docsHome = "https://github.com/gabrielolvv/prism-review/blob/master/docs/configuration.md";
 function renderSarif(result, rules) {
   const located = (finding2) => finding2.file !== void 0;
-  const findings2 = result.findings.filter(located);
+  const findings3 = result.findings.filter(located);
   const suppressed = (result.suppressed ?? []).filter(located);
-  const results = [...findings2.map((finding2) => sarifResult(finding2)), ...suppressed.map((finding2) => sarifResult(finding2, finding2))];
+  const results = [...findings3.map((finding2) => sarifResult(finding2)), ...suppressed.map((finding2) => sarifResult(finding2, finding2))];
   const reported = /* @__PURE__ */ new Map();
-  for (const finding2 of [...findings2, ...suppressed]) {
+  for (const finding2 of [...findings3, ...suppressed]) {
     const current = reported.get(finding2.ruleId);
     if (current === void 0 || severityOrder.indexOf(finding2.severity) > severityOrder.indexOf(current)) {
       reported.set(finding2.ruleId, finding2.severity);
@@ -37020,15 +37124,15 @@ var styles = {
 var labels25 = { high: "high", warning: "warning", info: "info" };
 function renderText(result, options) {
   const paint = (style, text) => options.color ? `\x1B[${styles[style]}m${text}\x1B[0m` : text;
-  const findings2 = (options.includeLowSeverity ? result.findings : result.findings.filter((finding2) => finding2.severity !== "info")).slice().sort(
+  const findings3 = (options.includeLowSeverity ? result.findings : result.findings.filter((finding2) => finding2.severity !== "info")).slice().sort(
     (left, right) => compareSeverity(left.severity, right.severity) || (left.file ?? "").localeCompare(right.file ?? "") || (left.line ?? 0) - (right.line ?? 0)
   );
-  const width = Math.max(0, ...findings2.map((finding2) => labels25[finding2.severity].length));
+  const width = Math.max(0, ...findings3.map((finding2) => labels25[finding2.severity].length));
   const lines = [`${paint("bold", "Prism Review:")} ${paint(riskStyle(result.riskLevel), `${result.riskLevel} risk`)}. ${plain(result.summary)}`];
-  if (findings2.length > 0) {
+  if (findings3.length > 0) {
     lines.push("");
   }
-  for (const finding2 of findings2) {
+  for (const finding2 of findings3) {
     const severity = labels25[finding2.severity].padEnd(width);
     lines.push(`${paint(finding2.severity, severity)}  ${location(finding2)}${plain(finding2.title)} ${paint("dim", `[${finding2.ruleId}]`)}`);
     lines.push(`${" ".repeat(width)}  ${plain(finding2.message)}`);
@@ -37036,7 +37140,7 @@ function renderText(result, options) {
   const notes = [
     ...(result.suppressed?.length ?? 0) > 0 ? [`${result.suppressed?.length} finding(s) acknowledged inline.`] : [],
     ...(result.dependencyChanges?.length ?? 0) > 0 ? [`${result.dependencyChanges?.length} dependency change(s).`] : [],
-    ...findings2.length > 0 || (result.dependencyChanges?.length ?? 0) > 0 ? ["Use --format markdown for recommendations and the reviewer checklist."] : []
+    ...findings3.length > 0 || (result.dependencyChanges?.length ?? 0) > 0 ? ["Use --format markdown for recommendations and the reviewer checklist."] : []
   ];
   if (notes.length > 0) {
     lines.push("", paint("dim", notes.join(" ")));
