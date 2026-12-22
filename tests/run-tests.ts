@@ -1188,6 +1188,12 @@ import {
   testDefaultCredentialsSkipsDevelopmentAndCanBeDisabled
 } from "./unit/default-credentials.test.js";
 import {
+  testDatabaseApiNoAuthReadsEachService,
+  testDatabaseApiNoAuthReportsOneFindingPerFile,
+  testDatabaseApiNoAuthSkipsProtectedServices,
+  testDatabaseApiNoAuthSkipsLocalStacksAndCanBeDisabled
+} from "./unit/database-api-no-auth.test.js";
+import {
   testConfigChangeReportsExtendedFiles,
   testParseExtendsReadsBothForms,
   testResolveConfigLimitsTheDepth,
@@ -2028,6 +2034,10 @@ const tests: Array<[string, Test]> = [
   ["default-credentials reads each form", testDefaultCredentialsReadsEachForm],
   ["default-credentials skips real and referenced passwords", testDefaultCredentialsSkipsRealAndReferencedPasswords],
   ["default-credentials skips development and can be disabled", testDefaultCredentialsSkipsDevelopmentAndCanBeDisabled],
+  ["database-api-no-auth reports one finding per file", testDatabaseApiNoAuthReportsOneFindingPerFile],
+  ["database-api-no-auth reads each service", testDatabaseApiNoAuthReadsEachService],
+  ["database-api-no-auth skips protected services", testDatabaseApiNoAuthSkipsProtectedServices],
+  ["database-api-no-auth skips local stacks and can be disabled", testDatabaseApiNoAuthSkipsLocalStacksAndCanBeDisabled],
   ["text output lists findings by severity", testRenderTextListsFindingsBySeverity],
   ["text output shows info findings when asked", testRenderTextShowsInfoFindingsWhenAsked],
   ["text output is colored only when asked", testRenderTextColorsOnlyWhenAsked],

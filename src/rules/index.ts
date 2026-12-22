@@ -125,6 +125,7 @@ import { longLivedSignedUrlRule } from "./long-lived-signed-url.js";
 import { mutablePendingIntentRule } from "./mutable-pending-intent.js";
 import { supabaseMissingRlsRule } from "./supabase-missing-rls.js";
 import { defaultCredentialsRule } from "./default-credentials.js";
+import { databaseApiNoAuthRule } from "./database-api-no-auth.js";
 import { dependencyRiskRule } from "./dependency-risk.js";
 import { destructiveMigrationRule } from "./destructive-migration.js";
 import { disabledSecurityCheckRule } from "./disabled-security-check.js";
@@ -293,6 +294,7 @@ export const defaultRules: Rule[] = [
   mutablePendingIntentRule,
   supabaseMissingRlsRule,
   defaultCredentialsRule,
+  databaseApiNoAuthRule,
   sqlInjectionRule,
   insecureWebConfigRule,
   weakCryptoRule,

@@ -2,24 +2,10 @@ import { minimatch } from "minimatch";
 import { patchLines, type PatchLine } from "../analysis/added-lines.js";
 import { isTestDataPath } from "../analysis/repository-path.js";
 import type { Rule } from "../analysis/rule.js";
+import { deploymentFile, developmentOrExample, isLocalStack } from "./deployment-paths.js";
 import { describeLines, listOf } from "./line-list.js";
 
-// Deployment files: Compose, Kubernetes manifests, Helm values, environment files, Terraform, and
-// container files.
-const deploymentFile = /\.(?:ya?ml|env|tf|tfvars|ini|conf|json)$|(?:^|\/)(?:\.env(?:\.[^/]*)?|Dockerfile[^/]*|[^/]*\.dockerfile)$/i;
-// Development and local setups, where the defaults are expected, templates of environment files,
-// CI service containers, and tests and examples.
-const developmentOrExample =
-  /(?:^|[\/_.-])(?:e2e|integ\w*|tests?|testing|testdata|fixtures?|examples?|samples?|demos?|local|dev|development|devcontainer|override|sandbox|playground|tutorials?|workshops?|labs?|ci)(?:[\/_.-]|$)|(?:^|\/)(?:hack|docs?|\.devcontainer|\.github|\.circleci|\.gitlab|\.buildkite|src\/main\/docker)\/|(?:^|\/)(?:\.gitlab-ci\.ya?ml|\.travis\.ya?ml|azure-pipelines[^/]*\.ya?ml|bitbucket-pipelines\.ya?ml|cloudbuild\.ya?ml)$|\.env(?:\.[\w-]+)*\.(?:example|sample|template|tmpl|dist|defaults?)$|\.(?:example|sample|template)\.(?:ya?ml|env)$/i;
 const commentLine = /^\s*(?:#|\/\/|;)/;
-// Compose files and bare `.env` files are most often a developer's local stack, so they count only
-// where the path says they deploy something. Compose files go by other names too, such as
-// `keycloak.yml`, so a top-level `services:` without a `kind:` marks one.
-const composeFile = /(?:^|\/)[^/]*compose[^/]*\.ya?ml$/i;
-const bareEnvFile = /(?:^|\/)\.env$/i;
-const composeServices = /^services:\s*$/m;
-const kubernetesKind = /^kind:/m;
-const deployedPath = /(?:^|[\/_.-])(?:prod|production|deploy\w*|infra\w*|ops|stack|swarm|release|live|hosting|server|servers|vps|k8s|helm)(?:[\/_.-]|$)/i;
 
 type Service = { name: string; admin: boolean; variables: RegExp; defaults: RegExp };
 
@@ -121,9 +107,7 @@ export const defaultCredentialsRule: Rule = {
       }
 
       const lines = patchLines(file.patch);
-      const content = lines.map((entry) => entry.content).join("\n");
-      const compose = composeFile.test(file.path) || (/\.ya?ml$/i.test(file.path) && composeServices.test(content) && !kubernetesKind.test(content));
-      if ((compose || bareEnvFile.test(file.path)) && !deployedPath.test(file.path)) {
+      if (isLocalStack(file.path, lines.map((entry) => entry.content).join("\n"))) {
         return [];
       }
 
