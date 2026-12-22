@@ -164,6 +164,7 @@ export const ruleAreas: Readonly<Record<string, Area>> = {
   "default-credentials": "secrets",
   "database-api-no-auth": "infrastructure",
   "open-package-registry": "supply-chain",
+  "eks-wildcard-trust": "infrastructure",
   "disabled-security-check": "code",
   "hidden-unicode": "code",
   "blanket-suppression": "code",

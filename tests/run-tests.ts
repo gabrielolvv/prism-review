@@ -1200,6 +1200,12 @@ import {
   testOpenPackageRegistrySkipsLocalStacksAndCanBeDisabled
 } from "./unit/open-package-registry.test.js";
 import {
+  testEksWildcardTrustReadsEachForm,
+  testEksWildcardTrustReportsOneFindingPerFile,
+  testEksWildcardTrustSkipsNamedServiceAccounts,
+  testEksWildcardTrustSkipsTestsAndCanBeDisabled
+} from "./unit/eks-wildcard-trust.test.js";
+import {
   testConfigChangeReportsExtendedFiles,
   testParseExtendsReadsBothForms,
   testResolveConfigLimitsTheDepth,
@@ -2048,6 +2054,10 @@ const tests: Array<[string, Test]> = [
   ["open-package-registry reads each registry", testOpenPackageRegistryReadsEachRegistry],
   ["open-package-registry skips protected registries", testOpenPackageRegistrySkipsProtectedRegistries],
   ["open-package-registry skips local stacks and can be disabled", testOpenPackageRegistrySkipsLocalStacksAndCanBeDisabled],
+  ["eks-wildcard-trust reports one finding per file", testEksWildcardTrustReportsOneFindingPerFile],
+  ["eks-wildcard-trust reads each form", testEksWildcardTrustReadsEachForm],
+  ["eks-wildcard-trust skips named service accounts", testEksWildcardTrustSkipsNamedServiceAccounts],
+  ["eks-wildcard-trust skips tests and can be disabled", testEksWildcardTrustSkipsTestsAndCanBeDisabled],
   ["text output lists findings by severity", testRenderTextListsFindingsBySeverity],
   ["text output shows info findings when asked", testRenderTextShowsInfoFindingsWhenAsked],
   ["text output is colored only when asked", testRenderTextColorsOnlyWhenAsked],

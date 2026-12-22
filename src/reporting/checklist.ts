@@ -159,6 +159,7 @@ export const ruleQuestions: Readonly<Record<string, string>> = {
   "default-credentials": "Does each deployment get its own random password from a secret store?",
   "database-api-no-auth": "Who can reach this database API or console, and what login stands in front of it?",
   "open-package-registry": "Who can publish to this registry, and does every push need a login?",
+  "eks-wildcard-trust": "Which service account needs this role, and does the trust policy name only that one?",
   "disabled-security-check": "Is turning off each security check intended, and limited to where it is needed?",
   "hidden-unicode": "Do the lines with hidden characters do what they appear to do?",
   "blanket-suppression": "Can the blanket suppressions name the rules they skip?",

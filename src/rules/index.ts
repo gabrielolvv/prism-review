@@ -127,6 +127,7 @@ import { supabaseMissingRlsRule } from "./supabase-missing-rls.js";
 import { defaultCredentialsRule } from "./default-credentials.js";
 import { databaseApiNoAuthRule } from "./database-api-no-auth.js";
 import { openPackageRegistryRule } from "./open-package-registry.js";
+import { eksWildcardTrustRule } from "./eks-wildcard-trust.js";
 import { dependencyRiskRule } from "./dependency-risk.js";
 import { destructiveMigrationRule } from "./destructive-migration.js";
 import { disabledSecurityCheckRule } from "./disabled-security-check.js";
@@ -297,6 +298,7 @@ export const defaultRules: Rule[] = [
   defaultCredentialsRule,
   databaseApiNoAuthRule,
   openPackageRegistryRule,
+  eksWildcardTrustRule,
   sqlInjectionRule,
   insecureWebConfigRule,
   weakCryptoRule,
