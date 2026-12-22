@@ -36676,6 +36676,7 @@ var ruleIds = [
   "default-credentials",
   "database-api-no-auth",
   "open-package-registry",
+  "eks-wildcard-trust",
   "sql-injection",
   "insecure-web-config",
   "weak-crypto",
@@ -37209,6 +37210,9 @@ var prismConfigSchema = object({
       enabled: boolean2().default(true)
     }).prefault({}),
     openPackageRegistry: object({
+      enabled: boolean2().default(true)
+    }).prefault({}),
+    eksWildcardTrust: object({
       enabled: boolean2().default(true)
     }).prefault({}),
     plaintextCredentials: object({
@@ -52691,6 +52695,73 @@ var openPackageRegistryRule = {
   }
 };
 
+// src/rules/eks-wildcard-trust.ts
+var policyFile4 = /\.(?:tf|tf\.json|hcl|json|ya?ml|template|[cm]?[jt]s|py|go|cs|java)$/i;
+var ciOrTestSetup41 = /(?:^|[\/_.-])(?:e2e|integ\w*|tests?|testdata|fixtures?|examples?|samples?|demos?|__tests__|spec)(?:[\/_.-]|$)|(?:^|\/)(?:hack|docs?)\//i;
+var commentLine117 = /^\s*(?:#|\/\/|\*|\/\*)/;
+var eksProvider = /\boidc\.eks\.[\w-]+\.amazonaws\.com\b|\b(?:aws_iam_openid_connect_provider|oidc_provider(?:_arn|_url)?|OpenIdConnectProvider|cluster_oidc_issuer_url|oidcProvider|openIdConnectProvider|irsa)\b/i;
+var webIdentity2 = /\bsts:AssumeRoleWithWebIdentity\b|\bOpenIdConnectPrincipal\b|\bFederatedPrincipal\b|\bWebIdentityPrincipal\b|\biam-role-for-service-accounts|\biam_role_for_service_accounts|\bassume_role_with_oidc|namespace_service_accounts/;
+var ciProvider = /token\.actions\.githubusercontent\.com|gitlab\.com|app\.terraform\.io|agent\.buildkite\.com/;
+var clusterWildcard = /system:serviceaccount:\*(?:["'\s,\]]|$)|system:serviceaccount:\*:\*|["']\*:\*["']/;
+var namespaceWildcard = /system:serviceaccount:[\w.-]+:\*(?=["'\s,\]]|$)|["'][\w.-]+:\*["']/;
+var audienceCondition = /:aud\b|["']aud["']|\baudience\b/i;
+var subjectCondition = /:sub\b|["']sub["']|\bsubject\b|namespace_service_accounts|system:serviceaccount:/i;
+var eksWildcardTrustRule = {
+  id: "eks-wildcard-trust",
+  description: 'Flags AWS roles trusted through an EKS cluster\'s OIDC provider, IAM roles for service accounts, that any pod can assume: a trust policy that checks only the audience, a subject of `system:serviceaccount:*`, or `namespace_service_accounts = ["*:*"]`, and warns when a whole namespace can.',
+  run({ files, config: config3 }) {
+    if (!config3.rules.eksWildcardTrust.enabled) {
+      return [];
+    }
+    const testGlobs = config3.rules.missingTests.testGlobs;
+    return files.flatMap((file) => {
+      if (!policyFile4.test(file.path) || file.patch === void 0 || ciOrTestSetup41.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob2) => minimatch(file.path, glob2))) {
+        return [];
+      }
+      const lines = patchLines(file.patch);
+      const text = lines.map(({ content }) => content).join("\n");
+      if (!eksProvider.test(text) || !webIdentity2.test(text) || ciProvider.test(text)) {
+        return [];
+      }
+      const found = [];
+      for (const { line, content, added } of lines) {
+        if (!added || commentLine117.test(content)) {
+          continue;
+        }
+        if (clusterWildcard.test(content) && (/serviceaccount|namespace_service_accounts|:sub/.test(content) || /namespace_service_accounts/.test(text))) {
+          found.push({ line, scope: "cluster" });
+        } else if (namespaceWildcard.test(content) && (/system:serviceaccount:/.test(content) || /namespace_service_accounts/.test(content))) {
+          found.push({ line, scope: "namespace" });
+        }
+      }
+      if (found.length === 0 && !subjectCondition.test(text)) {
+        const audience = lines.find(({ content, added }) => added && !commentLine117.test(content) && audienceCondition.test(content) && /sts\.amazonaws\.com/.test(content));
+        if (audience !== void 0) {
+          found.push({ line: audience.line, scope: "cluster" });
+        }
+      }
+      if (found.length === 0) {
+        return [];
+      }
+      const lineNumbers = [...new Set(found.map(({ line }) => line))].sort((left, right) => left - right);
+      const { text: where, plural } = describeLines(lineNumbers);
+      const cluster = found.some(({ scope }) => scope === "cluster");
+      return [
+        {
+          ruleId: "eks-wildcard-trust",
+          title: "EKS role any pod can assume",
+          severity: cluster ? "high" : "warning",
+          file: file.path,
+          line: lineNumbers[0],
+          lines: lineNumbers,
+          message: `${where} ${plural ? "let" : "lets"} ${cluster ? "every service account in the EKS cluster" : "every service account in a namespace"} assume this IAM role through the cluster's OIDC provider. Kubernetes gives each pod a token for its service account, so any pod ${cluster ? "in the cluster" : "in that namespace"}, including one an attacker deploys or takes over, can trade its token for the role's AWS credentials.`,
+          recommendation: "Name the exact service account in a `StringEquals` condition on `<provider>:sub`, such as `system:serviceaccount:payments:api`, next to the `<provider>:aud` check for `sts.amazonaws.com`. With the Terraform module, list `namespace:serviceaccount` pairs, never `*`. Or use EKS Pod Identity, which binds each role to one service account."
+        }
+      ];
+    });
+  }
+};
+
 // src/rules/dependency-risk.ts
 var ecosystemHints = [
   [/package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock/, "Node.js"],
@@ -52758,7 +52829,7 @@ var migrationName = /(?:^|\/)versions\/[^/]+$|(?:^|\/)[Vv]?\d[^/]*$/;
 var rollbackFile = /(?:^|[._/-])down\.sql$|(?:^|\/)U\d[^/]*__[^/]*\.sql$/i;
 var rollbackStart = /^\s*(?:def\s+(?:self\.)?down(?:grade)?\b|(?:(?:public|protected|private|internal|override|static|async|export|function|void)\s+)*[Dd]own\s*\(|(?:module\.)?exports\.down\s*=|down\s*:\s*(?:async\s*)?(?:function\b|\()|func\s+(?:[Dd]own\w*|\w*Down\w*)\s*\()|^\s*--\s*(?:\+(?:goose|migrate)\s+down|migrate:down)\b/i;
 var forwardStart = /^\s*(?:def\s+(?:self\.)?(?:up(?:grade)?|change)\b|(?:(?:public|protected|private|internal|override|static|async|export|function|void)\s+)*[Uu]p\s*\(|(?:module\.)?exports\.up\s*=|up\s*:\s*(?:async\s*)?(?:function\b|\()|func\s+(?:[Uu]p\w*|\w*Up\w*)\s*\()|^\s*--\s*(?:\+(?:goose|migrate)\s+up|migrate:up)\b/i;
-var commentLine117 = /^\s*(?:--|#|\/\/|\/\*|\*)/;
+var commentLine118 = /^\s*(?:--|#|\/\/|\/\*|\*)/;
 var operationDefinition = /^\s*(?:class|def|module|raise|throw)\s/;
 var definition3 = /^(\s*)(?:(?:public|protected|private|internal|override|static|async|export|void)\s+)*(?:def\s+(?:self\.)?|function\s+|func\s+(?:\([^)]*\)\s*)?)(\w+)/;
 var destructiveMigrationRule = {
@@ -52816,7 +52887,7 @@ function findChanges(path5, patch) {
     if (sql) {
       ({ code: code4, inBlockComment } = stripSqlComments(content, inBlockComment));
     }
-    if (!added || rollbackIndent !== void 0 || commentLine117.test(code4) || operationDefinition.test(code4)) {
+    if (!added || rollbackIndent !== void 0 || commentLine118.test(code4) || operationDefinition.test(code4)) {
       continue;
     }
     for (const { kind, pattern } of kinds) {
@@ -52913,7 +52984,7 @@ var csrf = {
   ]
 };
 var checks = [tls, token, csrf];
-var commentLine118 = /^\s*(?:#|\/\/|\/\*|\*)/;
+var commentLine119 = /^\s*(?:#|\/\/|\/\*|\*)/;
 var importLine2 = /^\s*(?:from\s+[\w.]+\s+import|import)\b/;
 var definitionLine3 = /^\s*(?:func\s|(?:(?:public|protected|private|internal|abstract|final|static|sealed|open|data)\s+)*(?:class|interface|enum|record|object)\s+\w)/;
 var documentation77 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
@@ -52930,7 +53001,7 @@ var disabledSecurityCheckRule = {
         return [];
       }
       const found = addedLines(file.patch).flatMap(
-        ({ line, content }) => commentLine118.test(content) || importLine2.test(content) || definitionLine3.test(content) ? [] : checksIn(content).map((check) => ({ line, check }))
+        ({ line, content }) => commentLine119.test(content) || importLine2.test(content) || definitionLine3.test(content) ? [] : checksIn(content).map((check) => ({ line, check }))
       );
       if (found.length === 0) {
         return [];
@@ -54726,7 +54797,7 @@ var kinds2 = [
 var capabilityKind = kinds2[1];
 var capabilityItem = /^\s*-\s*["']?(?:CAP_)?(?:ALL|SYS_ADMIN)["']?\s*(?:#.*)?$/;
 var mappingKey = /^\s*([\w-]+)\s*:\s*(?:#.*)?$/;
-var commentLine119 = /^\s*#/;
+var commentLine120 = /^\s*#/;
 var documentation78 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var privilegedContainerRule = {
   id: "privileged-container",
@@ -54770,7 +54841,7 @@ function findSettings2(patch) {
     if (startsHunk) {
       listKey2 = "";
     }
-    if (commentLine119.test(content)) {
+    if (commentLine120.test(content)) {
       continue;
     }
     const key3 = mappingKey.exec(content)?.[1];
@@ -54804,7 +54875,7 @@ var labels20 = {
 };
 var dockerfile2 = /(?:^|\/)(?:(?:Dockerfile|Containerfile)(?:\.[\w.-]{1,100})?|[\w.-]{1,100}\.(?:dockerfile|containerfile))$/i;
 var instruction = /^\s*([A-Za-z]{2,11})\s+(.*)$/;
-var commentLine120 = /^\s*#/;
+var commentLine121 = /^\s*#/;
 var secretWords3 = /* @__PURE__ */ new Set(["password", "passwd", "secret", "token", "apikey", "credential", "credentials"]);
 var secretPairs3 = [
   ["api", "key"],
@@ -54880,7 +54951,7 @@ function readInstructions(patch) {
     if (startsHunk) {
       current = void 0;
     }
-    if (commentLine120.test(content)) {
+    if (commentLine121.test(content)) {
       continue;
     }
     const continues = /\\\s*$/.test(content);
@@ -54970,7 +55041,7 @@ var settings30 = [
   }
 ];
 var allowsEverything = settings30[0];
-var commentLine121 = /^\s*(?:#|\/\/)/;
+var commentLine122 = /^\s*(?:#|\/\/)/;
 var effect2 = /\b[Ee]ffect["']?\s*[=:]\s*["']?(Allow|Deny)\b/;
 var statementReach = 15;
 var insecureInfrastructureRule = {
@@ -55011,7 +55082,7 @@ var insecureInfrastructureRule = {
 function findSettings3(lines, terraform2) {
   const found = [];
   for (const [index, { line, content, added }] of lines.entries()) {
-    if (!added || commentLine121.test(content)) {
+    if (!added || commentLine122.test(content)) {
       continue;
     }
     for (const setting of settings30) {
@@ -55070,7 +55141,7 @@ var wildcard = /^["']?\*["']?$/;
 var clusterAdmin2 = /^\s*name\s*:\s*["']?cluster-admin["']?\s*(?:#.*)?$/;
 var everyone = /^\s*(?:-\s+)?name\s*:\s*["']?system:(?:anonymous|unauthenticated|authenticated)["']?\s*(?:#.*)?$/;
 var escalationVerbs = /* @__PURE__ */ new Set(["escalate", "bind", "impersonate"]);
-var commentLine122 = /^\s*#/;
+var commentLine123 = /^\s*#/;
 var kubernetesRbacRule = {
   id: "kubernetes-rbac",
   description: "Flags Kubernetes RBAC that binds cluster-admin, grants roles to everyone, or allows every verb or resource.",
@@ -55119,7 +55190,7 @@ function findGrants(patch) {
     if (startsHunk) {
       key3 = void 0;
     }
-    if (commentLine122.test(content) || content.trim() === "") {
+    if (commentLine123.test(content) || content.trim() === "") {
       continue;
     }
     const indent = content.length - content.trimStart().length;
@@ -55174,7 +55245,7 @@ var dockerChmod = /--chmod=([0-7]{1,4}|[ugoa+=,\-rwxXst]{1,50})(?=\s|$)/g;
 var chmodCall = /\b(?:chmod|Chmod|chmodSync|lchmod|fchmod)\s*\(\s*[^,()]{1,300},\s*(0o?[0-7]{3,4})\b/g;
 var shellUmask = /(?:^|[\s;&|(])umask\s+(0{0,4}[0-7]{1,4})(?=\s|$|[;&|)])/g;
 var umaskCall = /\b(?:umask|Umask)\s*\(\s*(0o?[0-7]{0,4}|0)\s*\)/g;
-var commentLine123 = /^\s*(?:#|\/\/|\*|REM\b|::)/i;
+var commentLine124 = /^\s*(?:#|\/\/|\*|REM\b|::)/i;
 var documentation80 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var filePermissionsRule = {
   id: "file-permissions",
@@ -55189,7 +55260,7 @@ var filePermissionsRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine123.test(content) ? kindsIn(content).map((kind) => ({ line, kind })) : []
+        ({ line, content, added }) => added && !commentLine124.test(content) ? kindsIn(content).map((kind) => ({ line, kind })) : []
       );
       if (found.length === 0) {
         return [];
@@ -55285,7 +55356,7 @@ var weakHash = /\bhashlib\.(?:md5|sha1)\s*\(|\bhashlib\.new\(\s*["'](?:md5|sha1)
 var brokenCipher = /\bcreateCipher(?:iv)?\(\s*["'](?:des|des-ede3?|des3|rc4|rc2|bf|blowfish)(?:-[\w-]{1,20})?["']|\bCipher\.getInstance\(\s*"(?:DES|DESede|TripleDES|RC4|ARCFOUR|RC2|Blowfish)\b|\b(?:DES|DES3|ARC4|ARC2|Blowfish)\.new\(|\b(?:des\.New(?:TripleDES)?Cipher|rc4\.NewCipher)\(|\b(?:DES|TripleDES|RC2)\.Create\(/;
 var ecbMode = /\bMODE_ECB\b|(?<!RSA)\/ECB\/|\bcreateCipher(?:iv)?\(\s*["'][\w-]{1,30}-ecb["']|\bCipher\.getInstance\(\s*"AES"\s*\)|\bCipherMode\.ECB\b|\bmodes\.ECB\(/;
 var weakRandom = /\bMath\.random\(\)|\brandom\.(?:random|randint|randrange|choice|choices|sample|getrandbits)\(|\brand\(\)|\bmt_rand\(/;
-var commentLine124 = /^\s*(?:#|\/\/|\*|--)/;
+var commentLine125 = /^\s*(?:#|\/\/|\*|--)/;
 var minified = /\.min\.(?:js|mjs|cjs)$/i;
 var maxLineLength72 = 500;
 var documentation81 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
@@ -55302,7 +55373,7 @@ var weakCryptoRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine124.test(content) && content.length <= maxLineLength72 ? kindsIn2(content).map((kind) => ({ line, kind })) : []
+        ({ line, content, added }) => added && !commentLine125.test(content) && content.length <= maxLineLength72 ? kindsIn2(content).map((kind) => ({ line, kind })) : []
       );
       if (found.length === 0) {
         return [];
@@ -55361,7 +55432,7 @@ var settings31 = [
   // Nokogiri and libxml-ruby.
   /\bconfig\.(?:noent|dtdload)\b|\b(?:ParseOptions|Options)::(?:NOENT|DTDLOAD)\b/
 ];
-var commentLine125 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine126 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation82 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var xmlExternalEntitiesRule = {
   id: "xml-external-entities",
@@ -55376,7 +55447,7 @@ var xmlExternalEntitiesRule = {
         return [];
       }
       const lines = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine125.test(content) && settings31.some((pattern) => pattern.test(content)) ? [line] : []
+        ({ line, content, added }) => added && !commentLine126.test(content) && settings31.some((pattern) => pattern.test(content)) ? [line] : []
       );
       if (lines.length === 0) {
         return [];
@@ -55425,7 +55496,7 @@ var patterns = [
 var digest = /\bcreate(?:Hash|Hmac)\b|\bhmac\b|\.digest\s*\(/i;
 var allFields = /^\s*fields\s*=\s*["']__all__["']/;
 var filterSet = /\bFilterSet\b|(?:^|\/)filters?\.py$/;
-var commentLine126 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine127 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation83 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var massAssignmentRule = {
   id: "mass-assignment",
@@ -55442,7 +55513,7 @@ var massAssignmentRule = {
       const lines = patchLines(file.patch);
       const filters = filterSet.test(file.path) || lines.some(({ content }) => filterSet.test(content));
       const found = lines.flatMap(({ line, content, added }) => {
-        if (!added || commentLine126.test(content)) {
+        if (!added || commentLine127.test(content)) {
           return [];
         }
         const kinds3 = patterns.filter(([kind, pattern]) => pattern.test(content) && !(kind === "whole-request" && digest.test(content))).map(([kind]) => kind);
@@ -55698,7 +55769,7 @@ var languages8 = [
     )
   }
 ];
-var commentLine127 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine128 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation84 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var minified2 = /\.min\.(?:js|mjs|cjs)$/i;
 var maxLineLength73 = 1e3;
@@ -55716,7 +55787,7 @@ var redosRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(({ line, content, added }) => {
-        if (!added || commentLine127.test(content) || content.length > maxLineLength73) {
+        if (!added || commentLine128.test(content) || content.length > maxLineLength73) {
           return [];
         }
         const group = language.find(content).map(({ pattern, raw }) => ambiguousGroup(raw ? pattern : unescapeString(pattern))).find((match2) => match2 !== void 0);
@@ -55769,7 +55840,7 @@ var patterns2 = [
   // `iex (iwr ...)`, `iex ((New-Object Net.WebClient).DownloadString(...))`
   new RegExp(String.raw`\b(?:iex|Invoke-Expression)\s*\(+\s*(?:New-Object\b[^)]{0,200}\)\.)?${downloader}\b`, "i")
 ];
-var commentLine128 = /^\s*(?:#|\/\/|REM\b|::)/i;
+var commentLine129 = /^\s*(?:#|\/\/|REM\b|::)/i;
 var documentation85 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var firstUrl2 = /\b(https?):\/\/([^\s"'|)/:\\]+)/i;
 var remoteScriptRule = {
@@ -55833,7 +55904,7 @@ function commands3(patch) {
     if (startsHunk) {
       flush();
     }
-    if (commentLine128.test(content)) {
+    if (commentLine129.test(content)) {
       continue;
     }
     const continues = /\\\s*$/.test(content);
@@ -56587,7 +56658,7 @@ var languageStrings = [
   [/\.php$/i, /"[^"]*\$[a-zA-Z_]|"\s*\.\s*\$|\$\w+\s*\.\s*"/],
   [/\.cs$/i, /\$@?"[^"]*\{/]
 ];
-var commentLine129 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine130 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation88 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var sqlInjectionRule = {
   id: "sql-injection",
@@ -56629,7 +56700,7 @@ function findBuiltSql(patch, patterns3) {
     if (startsHunk) {
       pendingCall = void 0;
     }
-    if (commentLine129.test(content)) {
+    if (commentLine130.test(content)) {
       continue;
     }
     const call = sqlCall.exec(content) ?? sqlVariable.exec(content);
@@ -56865,6 +56936,7 @@ var defaultRules = [
   defaultCredentialsRule,
   databaseApiNoAuthRule,
   openPackageRegistryRule,
+  eksWildcardTrustRule,
   sqlInjectionRule,
   insecureWebConfigRule,
   weakCryptoRule,
@@ -57373,6 +57445,7 @@ var ruleAreas = {
   "default-credentials": "secrets",
   "database-api-no-auth": "infrastructure",
   "open-package-registry": "supply-chain",
+  "eks-wildcard-trust": "infrastructure",
   "disabled-security-check": "code",
   "hidden-unicode": "code",
   "blanket-suppression": "code",
@@ -57541,6 +57614,7 @@ var ruleQuestions = {
   "default-credentials": "Does each deployment get its own random password from a secret store?",
   "database-api-no-auth": "Who can reach this database API or console, and what login stands in front of it?",
   "open-package-registry": "Who can publish to this registry, and does every push need a login?",
+  "eks-wildcard-trust": "Which service account needs this role, and does the trust policy name only that one?",
   "disabled-security-check": "Is turning off each security check intended, and limited to where it is needed?",
   "hidden-unicode": "Do the lines with hidden characters do what they appear to do?",
   "blanket-suppression": "Can the blanket suppressions name the rules they skip?",
@@ -57713,6 +57787,7 @@ var ruleSections = {
   "default-credentials": "Default Passwords",
   "database-api-no-auth": "Database APIs Without a Login",
   "open-package-registry": "Open Package Registries",
+  "eks-wildcard-trust": "EKS Roles Any Pod Can Assume",
   "sql-injection": "SQL Injection",
   "insecure-web-config": "Insecure Web Configuration",
   "weak-crypto": "Weak Cryptography",
