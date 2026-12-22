@@ -125,6 +125,7 @@ export const ruleIds: readonly string[] = [
   "mqtt-anonymous-access",
   "remote-debugger-exposed",
   "open-file-share",
+  "privileged-pod-security",
   "sql-injection",
   "insecure-web-config",
   "weak-crypto",
