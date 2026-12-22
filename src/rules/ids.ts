@@ -131,6 +131,7 @@ export const ruleIds: readonly string[] = [
   "assert-access-check",
   "insecure-git-source",
   "long-lived-signed-url",
+  "mutable-pending-intent",
   "sql-injection",
   "insecure-web-config",
   "weak-crypto",
