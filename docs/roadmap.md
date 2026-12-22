@@ -202,6 +202,7 @@ This roadmap is intentionally staged so the project grows like a real developer 
 - SNMP agents and network devices with default community strings such as `public` and `private` (0.177.0).
 - Access checks written as `assert`, which `python -O`, JVMs without `-ea`, and Rust release builds skip (0.178.0).
 - Code fetched over unencrypted Git, with `git clone`, submodules, and Git dependencies over `http://` or `git://` (0.179.0).
+- S3, Google Cloud Storage, and Azure signed URLs that stay valid for more than a day (0.180.0).
 
 ## Later
 
