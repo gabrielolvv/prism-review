@@ -36668,6 +36668,7 @@ var ruleIds = [
   "privileged-pod-security",
   "passwordless-sudo",
   "default-snmp-community",
+  "assert-access-check",
   "sql-injection",
   "insecure-web-config",
   "weak-crypto",
@@ -37177,6 +37178,9 @@ var prismConfigSchema = object({
       enabled: boolean2().default(true)
     }).prefault({}),
     defaultSnmpCommunity: object({
+      enabled: boolean2().default(true)
+    }).prefault({}),
+    assertAccessCheck: object({
       enabled: boolean2().default(true)
     }).prefault({}),
     plaintextCredentials: object({
@@ -51905,6 +51909,86 @@ var defaultSnmpCommunityRule = {
   }
 };
 
+// src/rules/assert-access-check.ts
+var languages7 = [
+  // Python drops `assert` statements under `-O` and `PYTHONOPTIMIZE`.
+  { language: "python", file: /\.py$/i, assertion: /^\s*assert\s+(.+)$/ },
+  // The JVM skips `assert` unless it runs with `-ea`.
+  { language: "java", file: /\.(?:java|kt)$/i, assertion: /^\s*assert\b\s*\(?(.+)$/ },
+  // Rust compiles `debug_assert!` out of release builds.
+  { language: "rust", file: /\.rs$/i, assertion: /\bdebug_assert(?:_eq|_ne)?!\s*\((.+)$/ }
+];
+var testOrExample = /(?:^|[\/_.-])(?:e2e|integ\w*|tests?|testing|testdata|fixtures?|examples?|samples?|demos?|spec|conftest|benchmarks?|scripts?|notebooks?)(?:[\/_.-]|$)|(?:^|\/)(?:hack|docs?)\/|(?:^|\/)test_[^/]*\.py$|_test\.py$|(?:Tests?|IT|Spec)\.(?:java|kt)$/i;
+var accessCheck = new RegExp(
+  [
+    // Framework and model checks, such as Django's `is_authenticated` and Spring's `hasRole`.
+    /\b(?:is_authenticated|is_admin|is_superuser|is_staff|is_owner|has_perms?|has_permission|has_role|has_access|check_permission|check_password|verify_password|is_authorized|is_allowed|isAdmin|isAuthenticated|isAuthorized|isOwner|hasRole|hasAuthority|hasPermission|isUserInRole|isSuperuser)\b/.source,
+    // Roles, permissions, and scopes compared or looked up.
+    /\b(?:role|roles|permissions?|scopes?)\s*(?:(?:==|!=)(?!\s*(?:null|None|nil)\b)|\bin\b)|\bin\s+[\w.]*\b(?:roles|permissions|scopes)\b/.source,
+    // Ownership: a record's owner compared to the caller.
+    /\b(?:owner_id|owner|user_id|tenant_id|author_id|created_by)\s*==\s*[\w.]*\b(?:request|current_user|g\.user|session|user)\b/.source,
+    // Secrets compared to what the caller sent.
+    /\b(?:token|api_key|secret|signature|password)\s*==(?!\s*(?:null|None|nil|""|'')(?:\W|$))|\bcompare_digest\s*\(/.source
+  ].join("|")
+);
+var commentLine109 = /^\s*(?:#|\/\/|\*)/;
+var installedPackages = /(?:^|\/)(?:site-packages|dist-packages|\.?venv[^/]*|virtualenvs?|env\/(?:Lib|lib)|vendor|third_party|node_modules)\//i;
+var frameworkGuard = /^\s*@(?:\w+\.)*(?:login_required|permission_required|user_passes_test|staff_member_required|superuser_required|\w*_login_required|require_\w+|authenticated\w*|requires_auth\w*|auth_required|admin_required|PreAuthorize|Secured|RolesAllowed)\b|\b(?:LoginRequiredMixin|PermissionRequiredMixin|UserPassesTestMixin|StaffRequiredMixin)\b|\b(?:permission_classes|authentication_classes)\s*(?::[^=\n]{0,120})?=/;
+var acknowledged = /#\s*nosec\b|#\s*type:\s*ignore|NOSONAR/i;
+var removal = {
+  python: "Python removes `assert` statements when it runs with `-O` or `PYTHONOPTIMIZE`, as some production images do",
+  java: "the JVM skips `assert` unless it runs with `-ea`, which production JVMs rarely use",
+  rust: "Rust compiles `debug_assert!` out of release builds"
+};
+var assertAccessCheckRule = {
+  id: "assert-access-check",
+  description: "Warns about authentication, permission, and ownership checks written as `assert` in Python and Java, or `debug_assert!` in Rust, which production builds can skip.",
+  run({ files, config: config3 }) {
+    if (!config3.rules.assertAccessCheck.enabled) {
+      return [];
+    }
+    const testGlobs = config3.rules.missingTests.testGlobs;
+    return files.flatMap((file) => {
+      const language = languages7.find(({ file: pattern }) => pattern.test(file.path));
+      if (language === void 0 || file.patch === void 0 || testOrExample.test(file.path) || installedPackages.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob2) => minimatch(file.path, glob2))) {
+        return [];
+      }
+      const lines = patchLines(file.patch);
+      const lineNumbers = [];
+      lines.forEach(({ line, content, added }, index) => {
+        if (!added || commentLine109.test(content) || acknowledged.test(content)) {
+          return;
+        }
+        const expression = language.assertion.exec(content)?.[1];
+        if (expression === void 0 || !accessCheck.test(expression) || /^\s*(?:not\b|!)|\bis\s+False\b|==\s*False\b/.test(expression)) {
+          return;
+        }
+        if (lines.slice(Math.max(0, index - 40), index).some((earlier) => frameworkGuard.test(earlier.content))) {
+          return;
+        }
+        lineNumbers.push(line);
+      });
+      if (lineNumbers.length === 0) {
+        return [];
+      }
+      const { text, plural } = describeLines(lineNumbers);
+      const keyword = language.language === "rust" ? "`debug_assert!`" : "`assert`";
+      return [
+        {
+          ruleId: "assert-access-check",
+          title: "Access check written as an assert",
+          severity: "warning",
+          file: file.path,
+          line: lineNumbers[0],
+          lines: lineNumbers,
+          message: `${text} ${plural ? "check" : "checks"} who the caller is or what they may do with ${keyword}. ${removal[language.language].charAt(0).toUpperCase()}${removal[language.language].slice(1)}, and then the check is gone: every caller passes, signed in or not, whatever their role.`,
+          recommendation: "Write access checks as an `if` that raises or returns an error, such as `PermissionDenied` or `403 Forbidden`, or use the framework's checks, such as Django's `@permission_required`, Flask-Login's `@login_required`, or Spring Security's `@PreAuthorize`. Keep `assert` for invariants in tests and internal code."
+        }
+      ];
+    });
+  }
+};
+
 // src/rules/dependency-risk.ts
 var ecosystemHints = [
   [/package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock/, "Node.js"],
@@ -51972,7 +52056,7 @@ var migrationName = /(?:^|\/)versions\/[^/]+$|(?:^|\/)[Vv]?\d[^/]*$/;
 var rollbackFile = /(?:^|[._/-])down\.sql$|(?:^|\/)U\d[^/]*__[^/]*\.sql$/i;
 var rollbackStart = /^\s*(?:def\s+(?:self\.)?down(?:grade)?\b|(?:(?:public|protected|private|internal|override|static|async|export|function|void)\s+)*[Dd]own\s*\(|(?:module\.)?exports\.down\s*=|down\s*:\s*(?:async\s*)?(?:function\b|\()|func\s+(?:[Dd]own\w*|\w*Down\w*)\s*\()|^\s*--\s*(?:\+(?:goose|migrate)\s+down|migrate:down)\b/i;
 var forwardStart = /^\s*(?:def\s+(?:self\.)?(?:up(?:grade)?|change)\b|(?:(?:public|protected|private|internal|override|static|async|export|function|void)\s+)*[Uu]p\s*\(|(?:module\.)?exports\.up\s*=|up\s*:\s*(?:async\s*)?(?:function\b|\()|func\s+(?:[Uu]p\w*|\w*Up\w*)\s*\()|^\s*--\s*(?:\+(?:goose|migrate)\s+up|migrate:up)\b/i;
-var commentLine109 = /^\s*(?:--|#|\/\/|\/\*|\*)/;
+var commentLine110 = /^\s*(?:--|#|\/\/|\/\*|\*)/;
 var operationDefinition = /^\s*(?:class|def|module|raise|throw)\s/;
 var definition3 = /^(\s*)(?:(?:public|protected|private|internal|override|static|async|export|void)\s+)*(?:def\s+(?:self\.)?|function\s+|func\s+(?:\([^)]*\)\s*)?)(\w+)/;
 var destructiveMigrationRule = {
@@ -52030,7 +52114,7 @@ function findChanges(path5, patch) {
     if (sql) {
       ({ code: code4, inBlockComment } = stripSqlComments(content, inBlockComment));
     }
-    if (!added || rollbackIndent !== void 0 || commentLine109.test(code4) || operationDefinition.test(code4)) {
+    if (!added || rollbackIndent !== void 0 || commentLine110.test(code4) || operationDefinition.test(code4)) {
       continue;
     }
     for (const { kind, pattern } of kinds) {
@@ -52127,7 +52211,7 @@ var csrf = {
   ]
 };
 var checks = [tls, token, csrf];
-var commentLine110 = /^\s*(?:#|\/\/|\/\*|\*)/;
+var commentLine111 = /^\s*(?:#|\/\/|\/\*|\*)/;
 var importLine2 = /^\s*(?:from\s+[\w.]+\s+import|import)\b/;
 var definitionLine3 = /^\s*(?:func\s|(?:(?:public|protected|private|internal|abstract|final|static|sealed|open|data)\s+)*(?:class|interface|enum|record|object)\s+\w)/;
 var documentation77 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
@@ -52144,7 +52228,7 @@ var disabledSecurityCheckRule = {
         return [];
       }
       const found = addedLines(file.patch).flatMap(
-        ({ line, content }) => commentLine110.test(content) || importLine2.test(content) || definitionLine3.test(content) ? [] : checksIn(content).map((check) => ({ line, check }))
+        ({ line, content }) => commentLine111.test(content) || importLine2.test(content) || definitionLine3.test(content) ? [] : checksIn(content).map((check) => ({ line, check }))
       );
       if (found.length === 0) {
         return [];
@@ -53940,7 +54024,7 @@ var kinds2 = [
 var capabilityKind = kinds2[1];
 var capabilityItem = /^\s*-\s*["']?(?:CAP_)?(?:ALL|SYS_ADMIN)["']?\s*(?:#.*)?$/;
 var mappingKey = /^\s*([\w-]+)\s*:\s*(?:#.*)?$/;
-var commentLine111 = /^\s*#/;
+var commentLine112 = /^\s*#/;
 var documentation78 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var privilegedContainerRule = {
   id: "privileged-container",
@@ -53984,7 +54068,7 @@ function findSettings2(patch) {
     if (startsHunk) {
       listKey2 = "";
     }
-    if (commentLine111.test(content)) {
+    if (commentLine112.test(content)) {
       continue;
     }
     const key3 = mappingKey.exec(content)?.[1];
@@ -54018,7 +54102,7 @@ var labels20 = {
 };
 var dockerfile = /(?:^|\/)(?:(?:Dockerfile|Containerfile)(?:\.[\w.-]{1,100})?|[\w.-]{1,100}\.(?:dockerfile|containerfile))$/i;
 var instruction = /^\s*([A-Za-z]{2,11})\s+(.*)$/;
-var commentLine112 = /^\s*#/;
+var commentLine113 = /^\s*#/;
 var secretWords3 = /* @__PURE__ */ new Set(["password", "passwd", "secret", "token", "apikey", "credential", "credentials"]);
 var secretPairs3 = [
   ["api", "key"],
@@ -54094,7 +54178,7 @@ function readInstructions(patch) {
     if (startsHunk) {
       current = void 0;
     }
-    if (commentLine112.test(content)) {
+    if (commentLine113.test(content)) {
       continue;
     }
     const continues = /\\\s*$/.test(content);
@@ -54184,7 +54268,7 @@ var settings29 = [
   }
 ];
 var allowsEverything = settings29[0];
-var commentLine113 = /^\s*(?:#|\/\/)/;
+var commentLine114 = /^\s*(?:#|\/\/)/;
 var effect2 = /\b[Ee]ffect["']?\s*[=:]\s*["']?(Allow|Deny)\b/;
 var statementReach = 15;
 var insecureInfrastructureRule = {
@@ -54225,7 +54309,7 @@ var insecureInfrastructureRule = {
 function findSettings3(lines, terraform2) {
   const found = [];
   for (const [index, { line, content, added }] of lines.entries()) {
-    if (!added || commentLine113.test(content)) {
+    if (!added || commentLine114.test(content)) {
       continue;
     }
     for (const setting of settings29) {
@@ -54284,7 +54368,7 @@ var wildcard = /^["']?\*["']?$/;
 var clusterAdmin2 = /^\s*name\s*:\s*["']?cluster-admin["']?\s*(?:#.*)?$/;
 var everyone = /^\s*(?:-\s+)?name\s*:\s*["']?system:(?:anonymous|unauthenticated|authenticated)["']?\s*(?:#.*)?$/;
 var escalationVerbs = /* @__PURE__ */ new Set(["escalate", "bind", "impersonate"]);
-var commentLine114 = /^\s*#/;
+var commentLine115 = /^\s*#/;
 var kubernetesRbacRule = {
   id: "kubernetes-rbac",
   description: "Flags Kubernetes RBAC that binds cluster-admin, grants roles to everyone, or allows every verb or resource.",
@@ -54333,7 +54417,7 @@ function findGrants(patch) {
     if (startsHunk) {
       key3 = void 0;
     }
-    if (commentLine114.test(content) || content.trim() === "") {
+    if (commentLine115.test(content) || content.trim() === "") {
       continue;
     }
     const indent = content.length - content.trimStart().length;
@@ -54388,7 +54472,7 @@ var dockerChmod = /--chmod=([0-7]{1,4}|[ugoa+=,\-rwxXst]{1,50})(?=\s|$)/g;
 var chmodCall = /\b(?:chmod|Chmod|chmodSync|lchmod|fchmod)\s*\(\s*[^,()]{1,300},\s*(0o?[0-7]{3,4})\b/g;
 var shellUmask = /(?:^|[\s;&|(])umask\s+(0{0,4}[0-7]{1,4})(?=\s|$|[;&|)])/g;
 var umaskCall = /\b(?:umask|Umask)\s*\(\s*(0o?[0-7]{0,4}|0)\s*\)/g;
-var commentLine115 = /^\s*(?:#|\/\/|\*|REM\b|::)/i;
+var commentLine116 = /^\s*(?:#|\/\/|\*|REM\b|::)/i;
 var documentation80 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var filePermissionsRule = {
   id: "file-permissions",
@@ -54403,7 +54487,7 @@ var filePermissionsRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine115.test(content) ? kindsIn(content).map((kind) => ({ line, kind })) : []
+        ({ line, content, added }) => added && !commentLine116.test(content) ? kindsIn(content).map((kind) => ({ line, kind })) : []
       );
       if (found.length === 0) {
         return [];
@@ -54499,7 +54583,7 @@ var weakHash = /\bhashlib\.(?:md5|sha1)\s*\(|\bhashlib\.new\(\s*["'](?:md5|sha1)
 var brokenCipher = /\bcreateCipher(?:iv)?\(\s*["'](?:des|des-ede3?|des3|rc4|rc2|bf|blowfish)(?:-[\w-]{1,20})?["']|\bCipher\.getInstance\(\s*"(?:DES|DESede|TripleDES|RC4|ARCFOUR|RC2|Blowfish)\b|\b(?:DES|DES3|ARC4|ARC2|Blowfish)\.new\(|\b(?:des\.New(?:TripleDES)?Cipher|rc4\.NewCipher)\(|\b(?:DES|TripleDES|RC2)\.Create\(/;
 var ecbMode = /\bMODE_ECB\b|(?<!RSA)\/ECB\/|\bcreateCipher(?:iv)?\(\s*["'][\w-]{1,30}-ecb["']|\bCipher\.getInstance\(\s*"AES"\s*\)|\bCipherMode\.ECB\b|\bmodes\.ECB\(/;
 var weakRandom = /\bMath\.random\(\)|\brandom\.(?:random|randint|randrange|choice|choices|sample|getrandbits)\(|\brand\(\)|\bmt_rand\(/;
-var commentLine116 = /^\s*(?:#|\/\/|\*|--)/;
+var commentLine117 = /^\s*(?:#|\/\/|\*|--)/;
 var minified = /\.min\.(?:js|mjs|cjs)$/i;
 var maxLineLength72 = 500;
 var documentation81 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
@@ -54516,7 +54600,7 @@ var weakCryptoRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine116.test(content) && content.length <= maxLineLength72 ? kindsIn2(content).map((kind) => ({ line, kind })) : []
+        ({ line, content, added }) => added && !commentLine117.test(content) && content.length <= maxLineLength72 ? kindsIn2(content).map((kind) => ({ line, kind })) : []
       );
       if (found.length === 0) {
         return [];
@@ -54575,7 +54659,7 @@ var settings30 = [
   // Nokogiri and libxml-ruby.
   /\bconfig\.(?:noent|dtdload)\b|\b(?:ParseOptions|Options)::(?:NOENT|DTDLOAD)\b/
 ];
-var commentLine117 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine118 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation82 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var xmlExternalEntitiesRule = {
   id: "xml-external-entities",
@@ -54590,7 +54674,7 @@ var xmlExternalEntitiesRule = {
         return [];
       }
       const lines = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine117.test(content) && settings30.some((pattern) => pattern.test(content)) ? [line] : []
+        ({ line, content, added }) => added && !commentLine118.test(content) && settings30.some((pattern) => pattern.test(content)) ? [line] : []
       );
       if (lines.length === 0) {
         return [];
@@ -54639,7 +54723,7 @@ var patterns = [
 var digest = /\bcreate(?:Hash|Hmac)\b|\bhmac\b|\.digest\s*\(/i;
 var allFields = /^\s*fields\s*=\s*["']__all__["']/;
 var filterSet = /\bFilterSet\b|(?:^|\/)filters?\.py$/;
-var commentLine118 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine119 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation83 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var massAssignmentRule = {
   id: "mass-assignment",
@@ -54656,7 +54740,7 @@ var massAssignmentRule = {
       const lines = patchLines(file.patch);
       const filters = filterSet.test(file.path) || lines.some(({ content }) => filterSet.test(content));
       const found = lines.flatMap(({ line, content, added }) => {
-        if (!added || commentLine118.test(content)) {
+        if (!added || commentLine119.test(content)) {
           return [];
         }
         const kinds3 = patterns.filter(([kind, pattern]) => pattern.test(content) && !(kind === "whole-request" && digest.test(content))).map(([kind]) => kind);
@@ -54878,7 +54962,7 @@ var regexLiteral = /(?:^|[=(,:[!&|?{};]|\breturn|\bwhen|\bif|\bunless)\s*\/((?:\
 var quoted2 = String.raw`(["'])((?:\\.|(?!\1)[^\\])*)\1`;
 var regexCall = (prefix, rawPrefix = "") => new RegExp(String.raw`${prefix}\s*\(\s*(?:[^,()]{1,200},\s*)?(${rawPrefix})?(["'])((?:\\.|(?!\2)[^\\])*)\2`, "g");
 var sources = (content, pattern, rawGroup, textGroup) => [...content.matchAll(pattern)].map((match2) => ({ pattern: match2[textGroup] ?? "", raw: rawGroup(match2) }));
-var languages7 = [
+var languages8 = [
   {
     files: /\.(?:[cm]?[jt]sx?|vue|svelte)$/,
     find: (content) => [
@@ -54912,7 +54996,7 @@ var languages7 = [
     )
   }
 ];
-var commentLine119 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine120 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation84 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var minified2 = /\.min\.(?:js|mjs|cjs)$/i;
 var maxLineLength73 = 1e3;
@@ -54925,12 +55009,12 @@ var redosRule = {
     }
     const testGlobs = config3.rules.missingTests.testGlobs;
     return files.flatMap((file) => {
-      const language = languages7.find(({ files: files2 }) => files2.test(file.path));
+      const language = languages8.find(({ files: files2 }) => files2.test(file.path));
       if (language === void 0 || file.patch === void 0 || documentation84.test(file.path) || minified2.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob2) => minimatch(file.path, glob2))) {
         return [];
       }
       const found = patchLines(file.patch).flatMap(({ line, content, added }) => {
-        if (!added || commentLine119.test(content) || content.length > maxLineLength73) {
+        if (!added || commentLine120.test(content) || content.length > maxLineLength73) {
           return [];
         }
         const group = language.find(content).map(({ pattern, raw }) => ambiguousGroup(raw ? pattern : unescapeString(pattern))).find((match2) => match2 !== void 0);
@@ -54983,7 +55067,7 @@ var patterns2 = [
   // `iex (iwr ...)`, `iex ((New-Object Net.WebClient).DownloadString(...))`
   new RegExp(String.raw`\b(?:iex|Invoke-Expression)\s*\(+\s*(?:New-Object\b[^)]{0,200}\)\.)?${downloader}\b`, "i")
 ];
-var commentLine120 = /^\s*(?:#|\/\/|REM\b|::)/i;
+var commentLine121 = /^\s*(?:#|\/\/|REM\b|::)/i;
 var documentation85 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var firstUrl2 = /\b(https?):\/\/([^\s"'|)/:\\]+)/i;
 var remoteScriptRule = {
@@ -55047,7 +55131,7 @@ function commands3(patch) {
     if (startsHunk) {
       flush();
     }
-    if (commentLine120.test(content)) {
+    if (commentLine121.test(content)) {
       continue;
     }
     const continues = /\\\s*$/.test(content);
@@ -55075,7 +55159,7 @@ var slashComment = /^\s*(?:\/\/|\/\*|\*)/;
 var hashComment = /^\s*#/;
 var maxLineLength74 = 1e3;
 var rawHtmlProp = ["dangerously", "SetInnerHTML"].join("");
-var languages8 = [
+var languages9 = [
   {
     files: /\.(?:[cm]?[jt]sx?|vue|svelte)$/,
     comment: slashComment,
@@ -55200,7 +55284,7 @@ var riskyApiRule = {
     }
     const testGlobs = config3.rules.missingTests.testGlobs;
     return files.flatMap((file) => {
-      const language = languages8.find((candidate) => candidate.files.test(file.path));
+      const language = languages9.find((candidate) => candidate.files.test(file.path));
       if (!language || file.patch === void 0 || testGlobs.some((glob2) => minimatch(file.path, glob2))) {
         return [];
       }
@@ -55658,7 +55742,7 @@ function isUntrusted(path5) {
 
 // src/rules/skipped-tests.ts
 var notMember = String.raw`(?<![.\w$])`;
-var languages9 = [
+var languages10 = [
   {
     // Jest, Vitest, Mocha, Jasmine, and node:test.
     files: /\.(?:[cm]?[jt]sx?|vue|svelte)$/,
@@ -55735,7 +55819,7 @@ var skippedTestsRule = {
     const testGlobs = config3.rules.missingTests.testGlobs;
     return files.filter((file) => file.patch !== void 0).flatMap((file) => {
       const isTestFile = testGlobs.some((glob2) => minimatch(file.path, glob2));
-      const markers = languages9.filter((language) => language.files.test(file.path) && (isTestFile || language.anyFile)).flatMap((language) => language.markers);
+      const markers = languages10.filter((language) => language.files.test(file.path) && (isTestFile || language.anyFile)).flatMap((language) => language.markers);
       const found = matchAddedLines(file.patch ?? "", markers).map(({ line, label }) => ({
         line,
         marker: label
@@ -55801,7 +55885,7 @@ var languageStrings = [
   [/\.php$/i, /"[^"]*\$[a-zA-Z_]|"\s*\.\s*\$|\$\w+\s*\.\s*"/],
   [/\.cs$/i, /\$@?"[^"]*\{/]
 ];
-var commentLine121 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine122 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation88 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var sqlInjectionRule = {
   id: "sql-injection",
@@ -55843,7 +55927,7 @@ function findBuiltSql(patch, patterns3) {
     if (startsHunk) {
       pendingCall = void 0;
     }
-    if (commentLine121.test(content)) {
+    if (commentLine122.test(content)) {
       continue;
     }
     const call = sqlCall.exec(content) ?? sqlVariable.exec(content);
@@ -56071,6 +56155,7 @@ var defaultRules = [
   privilegedPodSecurityRule,
   passwordlessSudoRule,
   defaultSnmpCommunityRule,
+  assertAccessCheckRule,
   sqlInjectionRule,
   insecureWebConfigRule,
   weakCryptoRule,
@@ -56571,6 +56656,7 @@ var ruleAreas = {
   "privileged-pod-security": "infrastructure",
   "passwordless-sudo": "infrastructure",
   "default-snmp-community": "infrastructure",
+  "assert-access-check": "code",
   "disabled-security-check": "code",
   "hidden-unicode": "code",
   "blanket-suppression": "code",
@@ -56731,6 +56817,7 @@ var ruleQuestions = {
   "privileged-pod-security": "Which pods in this namespace need privileged access, and can the rest move to a namespace that enforces baseline or restricted?",
   "passwordless-sudo": "Does this image need sudo at run time, or can the root steps happen while it is built?",
   "default-snmp-community": "Can this agent use SNMPv3, or at least a random read-only community limited to the monitoring hosts?",
+  "assert-access-check": "Does this access check still run in production builds, or should it raise an error instead of asserting?",
   "disabled-security-check": "Is turning off each security check intended, and limited to where it is needed?",
   "hidden-unicode": "Do the lines with hidden characters do what they appear to do?",
   "blanket-suppression": "Can the blanket suppressions name the rules they skip?",
@@ -56895,6 +56982,7 @@ var ruleSections = {
   "privileged-pod-security": "Privileged Pod Security Namespaces",
   "passwordless-sudo": "Passwordless Sudo in Images",
   "default-snmp-community": "Default SNMP Communities",
+  "assert-access-check": "Access Checks Written as Asserts",
   "sql-injection": "SQL Injection",
   "insecure-web-config": "Insecure Web Configuration",
   "weak-crypto": "Weak Cryptography",
