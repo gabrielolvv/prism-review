@@ -127,6 +127,7 @@ export const ruleSections: Readonly<Record<string, string>> = {
   "mqtt-anonymous-access": "Anonymous MQTT Brokers",
   "remote-debugger-exposed": "Exposed Remote Debuggers",
   "open-file-share": "Open File Shares",
+  "privileged-pod-security": "Privileged Pod Security Namespaces",
   "sql-injection": "SQL Injection",
   "insecure-web-config": "Insecure Web Configuration",
   "weak-crypto": "Weak Cryptography",

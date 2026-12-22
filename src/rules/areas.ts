@@ -153,6 +153,7 @@ export const ruleAreas: Readonly<Record<string, Area>> = {
   "mqtt-anonymous-access": "infrastructure",
   "remote-debugger-exposed": "infrastructure",
   "open-file-share": "infrastructure",
+  "privileged-pod-security": "infrastructure",
   "disabled-security-check": "code",
   "hidden-unicode": "code",
   "blanket-suppression": "code",

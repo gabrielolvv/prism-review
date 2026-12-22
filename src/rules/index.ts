@@ -116,6 +116,7 @@ import { longLivedServiceAccountTokenRule } from "./long-lived-service-account-t
 import { mqttAnonymousAccessRule } from "./mqtt-anonymous-access.js";
 import { remoteDebuggerExposedRule } from "./remote-debugger-exposed.js";
 import { openFileShareRule } from "./open-file-share.js";
+import { privilegedPodSecurityRule } from "./privileged-pod-security.js";
 import { dependencyRiskRule } from "./dependency-risk.js";
 import { destructiveMigrationRule } from "./destructive-migration.js";
 import { disabledSecurityCheckRule } from "./disabled-security-check.js";
@@ -275,6 +276,7 @@ export const defaultRules: Rule[] = [
   mqttAnonymousAccessRule,
   remoteDebuggerExposedRule,
   openFileShareRule,
+  privilegedPodSecurityRule,
   sqlInjectionRule,
   insecureWebConfigRule,
   weakCryptoRule,

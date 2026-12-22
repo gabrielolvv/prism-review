@@ -1134,6 +1134,12 @@ import {
   testOpenFileShareSkipsTestsAndCanBeDisabled
 } from "./unit/open-file-share.test.js";
 import {
+  testPrivilegedPodSecurityReadsEachForm,
+  testPrivilegedPodSecurityReportsOneFindingPerFile,
+  testPrivilegedPodSecuritySkipsStricterLevelsAndOtherKinds,
+  testPrivilegedPodSecuritySkipsTestsAndCanBeDisabled
+} from "./unit/privileged-pod-security.test.js";
+import {
   testConfigChangeReportsExtendedFiles,
   testParseExtendsReadsBothForms,
   testResolveConfigLimitsTheDepth,
@@ -1938,6 +1944,10 @@ const tests: Array<[string, Test]> = [
   ["open-file-share reads each service", testOpenFileShareReadsEachService],
   ["open-file-share skips limited shares", testOpenFileShareSkipsLimitedShares],
   ["open-file-share skips tests and can be disabled", testOpenFileShareSkipsTestsAndCanBeDisabled],
+  ["privileged-pod-security reports one finding per file", testPrivilegedPodSecurityReportsOneFindingPerFile],
+  ["privileged-pod-security reads each form", testPrivilegedPodSecurityReadsEachForm],
+  ["privileged-pod-security skips stricter levels and other kinds", testPrivilegedPodSecuritySkipsStricterLevelsAndOtherKinds],
+  ["privileged-pod-security skips tests and can be disabled", testPrivilegedPodSecuritySkipsTestsAndCanBeDisabled],
   ["text output lists findings by severity", testRenderTextListsFindingsBySeverity],
   ["text output shows info findings when asked", testRenderTextShowsInfoFindingsWhenAsked],
   ["text output is colored only when asked", testRenderTextColorsOnlyWhenAsked],

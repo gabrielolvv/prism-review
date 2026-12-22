@@ -148,6 +148,7 @@ export const ruleQuestions: Readonly<Record<string, string>> = {
   "mqtt-anonymous-access": "Does every client log in to this MQTT broker, with its topics limited by an ACL?",
   "remote-debugger-exposed": "Does this debugger stay out of production, and is it bound to localhost when it runs?",
   "open-file-share": "Which hosts and users need this share, and can it be limited to them?",
+  "privileged-pod-security": "Which pods in this namespace need privileged access, and can the rest move to a namespace that enforces baseline or restricted?",
   "disabled-security-check": "Is turning off each security check intended, and limited to where it is needed?",
   "hidden-unicode": "Do the lines with hidden characters do what they appear to do?",
   "blanket-suppression": "Can the blanket suppressions name the rules they skip?",
