@@ -15504,6 +15504,7 @@ var ruleIds = [
   "database-api-no-auth",
   "open-package-registry",
   "eks-wildcard-trust",
+  "gcp-workload-identity-trust",
   "sql-injection",
   "insecure-web-config",
   "weak-crypto",
@@ -16040,6 +16041,9 @@ var prismConfigSchema = object({
       enabled: boolean2().default(true)
     }).prefault({}),
     eksWildcardTrust: object({
+      enabled: boolean2().default(true)
+    }).prefault({}),
+    gcpWorkloadIdentityTrust: object({
       enabled: boolean2().default(true)
     }).prefault({}),
     plaintextCredentials: object({
@@ -29212,8 +29216,8 @@ var productionSourceMapRule = {
     }
     const testGlobs = config3.rules.missingTests.testGlobs;
     return files.flatMap((file) => {
-      const configFile7 = [nextConfig2, vueConfig, viteConfig, nuxtConfig, webpackConfig, angularConfig, environmentFile2].some((pattern) => pattern.test(file.path));
-      if (!configFile7 || file.patch === void 0 || /(?:^|\/)node_modules\//.test(file.path) || ciOrTestSetup23.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
+      const configFile8 = [nextConfig2, vueConfig, viteConfig, nuxtConfig, webpackConfig, angularConfig, environmentFile2].some((pattern) => pattern.test(file.path));
+      if (!configFile8 || file.patch === void 0 || /(?:^|\/)node_modules\//.test(file.path) || ciOrTestSetup23.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
         return [];
       }
       const found = settings27(file.path, patchLines(file.patch));
@@ -31624,6 +31628,117 @@ var eksWildcardTrustRule = {
   }
 };
 
+// src/rules/gcp-workload-identity-trust.ts
+var configFile7 = /\.(?:tf|tf\.json|hcl|ya?ml|json|sh|bash|[cm]?[jt]s|py|go)$/i;
+var ciOrTestSetup42 = /(?:^|[\/_.-])(?:e2e|integ\w*|tests?|testdata|fixtures?|examples?|samples?|demos?)(?:[\/_.-]|$)|(?:^|\/)(?:hack|docs?)\//i;
+var commentLine118 = /^\s*(?:#|\/\/|\*|\/\*)/;
+var vendoredPath = /(?:^|\/)(?:site-packages|node_modules|vendor|discovery_cache|\.terraform)\//;
+var documentationLine = /^\s*["']?description["']?\s*:|`principalSet:/;
+var issuers2 = [
+  { name: "GitHub Actions", pattern: /https:\/\/token\.actions\.githubusercontent\.com\b/ },
+  { name: "GitLab.com", pattern: /https:\/\/gitlab\.com\/?["'\s]/ },
+  { name: "HCP Terraform", pattern: /https:\/\/app\.terraform\.io\b/ },
+  { name: "CircleCI", pattern: /https:\/\/oidc\.circleci\.com\/org\// },
+  { name: "Buildkite", pattern: /https:\/\/agent\.buildkite\.com\b/ }
+];
+var providerMarker = /\bgoogle_iam_workload_identity_pool_provider\b|\bworkload-identity-pools\s+providers\s+(?:create|update)-oidc\b|\bIAMWorkloadIdentityPoolProvider\b|\bWorkloadIdentityPoolProvider\b/;
+var terraformProvider = /^\s*resource\s+"google_iam_workload_identity_pool_provider"/;
+var conditionKeyword = /\battribute_condition\b|\battributeCondition\b|--attribute-condition\b/i;
+var conditionFromElsewhere = /(?:\battribute_condition\b|\battributeCondition\b)\s*[:=]\s*["']?(?:var\.|local\.|module\.|each\.|lookup\(|try\(|\$\{(?:var|local|module|each)\.|args\.|props\.|config\.|self\.|input\.)|--attribute-condition[=\s]+["']?\$/i;
+var restrictiveCondition = /(?:assertion\.(?:repository|repository_owner|repository_id|repository_owner_id|namespace_path|namespace_id|project_path|project_id|terraform_organization_name|terraform_organization_id|terraform_workspace_name|terraform_workspace_id|sub|job_workflow_ref|workflow_ref|oidc\.circleci\.com\/project-id|organization_slug|pipeline_slug)|attribute\.(?:repository|repository_owner|namespace_path|project_path|terraform_organization_name|organization))\b/;
+function restricted(text) {
+  const keyword = conditionKeyword.exec(text);
+  return keyword !== null && (restrictiveCondition.test(text.slice(keyword.index)) || conditionFromElsewhere.test(text));
+}
+var poolWide = /principalSet:\/\/iam\.googleapis\.com\/projects\/[^/"'\s]+\/locations\/global\/workloadIdentityPools\/[^/"'\s]+\/\*/;
+function blockAt4(lines, index) {
+  const block = [];
+  let depth = 0;
+  for (const line of lines.slice(index, index + 60)) {
+    if (block.length > 0 && line.startsHunk) {
+      break;
+    }
+    block.push(line);
+    depth += (line.content.match(/\{/g)?.length ?? 0) - (line.content.match(/\}/g)?.length ?? 0);
+    if (depth <= 0 && block.length > 1) {
+      break;
+    }
+  }
+  return block;
+}
+function logicalText(lines) {
+  return lines.map(({ content }) => content.replace(/\\\s*$/, " ")).join("\n").replace(/ \n/g, " ");
+}
+function providers(lines) {
+  const found = [];
+  const terraformBlocks = lines.flatMap((line, index) => terraformProvider.test(line.content) ? [blockAt4(lines, index)] : []);
+  const groups = terraformBlocks.length > 0 ? terraformBlocks : [lines];
+  for (const group of groups) {
+    const text = logicalText(group);
+    if (!providerMarker.test(text) || restricted(text)) {
+      continue;
+    }
+    for (const { line, content, added } of group) {
+      if (!added || commentLine118.test(content) || documentationLine.test(content)) {
+        continue;
+      }
+      const issuer = issuers2.find(({ pattern }) => pattern.test(`${content} `));
+      if (issuer !== void 0) {
+        found.push({ line, kind: "provider", issuer: issuer.name });
+      }
+    }
+  }
+  return found;
+}
+var gcpWorkloadIdentityTrustRule = {
+  id: "gcp-workload-identity-trust",
+  description: "Flags Google Cloud Workload Identity pool providers that trust GitHub Actions, GitLab.com, HCP Terraform, CircleCI, or Buildkite tokens without an attribute condition that names your repositories or organization, and warns about bindings that let every identity in a pool impersonate a service account.",
+  run({ files, config: config3 }) {
+    if (!config3.rules.gcpWorkloadIdentityTrust.enabled) {
+      return [];
+    }
+    const testGlobs = config3.rules.missingTests.testGlobs;
+    return files.flatMap((file) => {
+      if (!configFile7.test(file.path) || file.patch === void 0 || ciOrTestSetup42.test(file.path) || vendoredPath.test(file.path) || isTestDataPath(file.path) || testGlobs.some((glob) => minimatch(file.path, glob))) {
+        return [];
+      }
+      const lines = patchLines(file.patch);
+      const found = providers(lines);
+      const fileText = logicalText(lines);
+      const ciPool = issuers2.some(({ pattern }) => pattern.test(fileText)) || /workloadIdentityPools\/[^/"'\s]*(?:github|gitlab|gha|actions|terraform|tfc|circleci|buildkite)[^/"'\s]*\/\*/i.test(fileText);
+      if (ciPool && !restricted(fileText)) {
+        for (const { line, content, added } of lines) {
+          if (added && !commentLine118.test(content) && !documentationLine.test(content) && poolWide.test(content)) {
+            found.push({ line, kind: "poolWide" });
+          }
+        }
+      }
+      if (found.length === 0) {
+        return [];
+      }
+      const lineNumbers = [...new Set(found.map(({ line }) => line))].sort((left, right) => left - right);
+      const { text } = describeLines(lineNumbers);
+      const names2 = [...new Set(found.flatMap(({ issuer }) => issuer === void 0 ? [] : [issuer]))];
+      const parts = [
+        ...names2.length > 0 ? [`trusts ${listOf(names2)} tokens in a Workload Identity pool without an attribute condition that names your repositories or organization, though the service signs tokens for every one of its users`] : [],
+        ...found.some(({ kind }) => kind === "poolWide") ? ["lets every identity in a Workload Identity pool impersonate a service account"] : []
+      ];
+      return [
+        {
+          ruleId: "gcp-workload-identity-trust",
+          title: "Workload Identity open to other repositories",
+          severity: names2.length > 0 ? "high" : "warning",
+          file: file.path,
+          line: lineNumbers[0],
+          lines: lineNumbers,
+          message: `In ${text.charAt(0).toLowerCase()}${text.slice(1)}, the change ${listOf(parts)}. Anyone who can run a pipeline there, in any repository, can exchange its token for your service account's Google Cloud credentials.`,
+          recommendation: "Set an `attribute_condition` that names your own owner and repository, such as `assertion.repository_owner == 'acme' && assertion.repository == 'acme/deploy'`, or the GitLab project path or HCP Terraform organization. Bind service accounts to one repository with `principalSet://.../attribute.repository/acme/deploy`, not the whole pool."
+        }
+      ];
+    });
+  }
+};
+
 // src/rules/dependency-risk.ts
 var ecosystemHints = [
   [/package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock/, "Node.js"],
@@ -31691,7 +31806,7 @@ var migrationName = /(?:^|\/)versions\/[^/]+$|(?:^|\/)[Vv]?\d[^/]*$/;
 var rollbackFile = /(?:^|[._/-])down\.sql$|(?:^|\/)U\d[^/]*__[^/]*\.sql$/i;
 var rollbackStart = /^\s*(?:def\s+(?:self\.)?down(?:grade)?\b|(?:(?:public|protected|private|internal|override|static|async|export|function|void)\s+)*[Dd]own\s*\(|(?:module\.)?exports\.down\s*=|down\s*:\s*(?:async\s*)?(?:function\b|\()|func\s+(?:[Dd]own\w*|\w*Down\w*)\s*\()|^\s*--\s*(?:\+(?:goose|migrate)\s+down|migrate:down)\b/i;
 var forwardStart = /^\s*(?:def\s+(?:self\.)?(?:up(?:grade)?|change)\b|(?:(?:public|protected|private|internal|override|static|async|export|function|void)\s+)*[Uu]p\s*\(|(?:module\.)?exports\.up\s*=|up\s*:\s*(?:async\s*)?(?:function\b|\()|func\s+(?:[Uu]p\w*|\w*Up\w*)\s*\()|^\s*--\s*(?:\+(?:goose|migrate)\s+up|migrate:up)\b/i;
-var commentLine118 = /^\s*(?:--|#|\/\/|\/\*|\*)/;
+var commentLine119 = /^\s*(?:--|#|\/\/|\/\*|\*)/;
 var operationDefinition = /^\s*(?:class|def|module|raise|throw)\s/;
 var definition3 = /^(\s*)(?:(?:public|protected|private|internal|override|static|async|export|void)\s+)*(?:def\s+(?:self\.)?|function\s+|func\s+(?:\([^)]*\)\s*)?)(\w+)/;
 var destructiveMigrationRule = {
@@ -31749,7 +31864,7 @@ function findChanges(path2, patch) {
     if (sql) {
       ({ code: code4, inBlockComment } = stripSqlComments(content, inBlockComment));
     }
-    if (!added || rollbackIndent !== void 0 || commentLine118.test(code4) || operationDefinition.test(code4)) {
+    if (!added || rollbackIndent !== void 0 || commentLine119.test(code4) || operationDefinition.test(code4)) {
       continue;
     }
     for (const { kind, pattern } of kinds) {
@@ -31846,7 +31961,7 @@ var csrf = {
   ]
 };
 var checks = [tls, token, csrf];
-var commentLine119 = /^\s*(?:#|\/\/|\/\*|\*)/;
+var commentLine120 = /^\s*(?:#|\/\/|\/\*|\*)/;
 var importLine2 = /^\s*(?:from\s+[\w.]+\s+import|import)\b/;
 var definitionLine3 = /^\s*(?:func\s|(?:(?:public|protected|private|internal|abstract|final|static|sealed|open|data)\s+)*(?:class|interface|enum|record|object)\s+\w)/;
 var documentation77 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
@@ -31863,7 +31978,7 @@ var disabledSecurityCheckRule = {
         return [];
       }
       const found = addedLines(file.patch).flatMap(
-        ({ line, content }) => commentLine119.test(content) || importLine2.test(content) || definitionLine3.test(content) ? [] : checksIn(content).map((check) => ({ line, check }))
+        ({ line, content }) => commentLine120.test(content) || importLine2.test(content) || definitionLine3.test(content) ? [] : checksIn(content).map((check) => ({ line, check }))
       );
       if (found.length === 0) {
         return [];
@@ -33721,7 +33836,7 @@ var kinds2 = [
 var capabilityKind = kinds2[1];
 var capabilityItem = /^\s*-\s*["']?(?:CAP_)?(?:ALL|SYS_ADMIN)["']?\s*(?:#.*)?$/;
 var mappingKey = /^\s*([\w-]+)\s*:\s*(?:#.*)?$/;
-var commentLine120 = /^\s*#/;
+var commentLine121 = /^\s*#/;
 var documentation78 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var privilegedContainerRule = {
   id: "privileged-container",
@@ -33765,7 +33880,7 @@ function findSettings2(patch) {
     if (startsHunk) {
       listKey2 = "";
     }
-    if (commentLine120.test(content)) {
+    if (commentLine121.test(content)) {
       continue;
     }
     const key2 = mappingKey.exec(content)?.[1];
@@ -33799,7 +33914,7 @@ var labels20 = {
 };
 var dockerfile2 = /(?:^|\/)(?:(?:Dockerfile|Containerfile)(?:\.[\w.-]{1,100})?|[\w.-]{1,100}\.(?:dockerfile|containerfile))$/i;
 var instruction = /^\s*([A-Za-z]{2,11})\s+(.*)$/;
-var commentLine121 = /^\s*#/;
+var commentLine122 = /^\s*#/;
 var secretWords3 = /* @__PURE__ */ new Set(["password", "passwd", "secret", "token", "apikey", "credential", "credentials"]);
 var secretPairs3 = [
   ["api", "key"],
@@ -33875,7 +33990,7 @@ function readInstructions(patch) {
     if (startsHunk) {
       current = void 0;
     }
-    if (commentLine121.test(content)) {
+    if (commentLine122.test(content)) {
       continue;
     }
     const continues = /\\\s*$/.test(content);
@@ -33965,7 +34080,7 @@ var settings30 = [
   }
 ];
 var allowsEverything = settings30[0];
-var commentLine122 = /^\s*(?:#|\/\/)/;
+var commentLine123 = /^\s*(?:#|\/\/)/;
 var effect2 = /\b[Ee]ffect["']?\s*[=:]\s*["']?(Allow|Deny)\b/;
 var statementReach = 15;
 var insecureInfrastructureRule = {
@@ -34006,7 +34121,7 @@ var insecureInfrastructureRule = {
 function findSettings3(lines, terraform2) {
   const found = [];
   for (const [index, { line, content, added }] of lines.entries()) {
-    if (!added || commentLine122.test(content)) {
+    if (!added || commentLine123.test(content)) {
       continue;
     }
     for (const setting of settings30) {
@@ -34065,7 +34180,7 @@ var wildcard = /^["']?\*["']?$/;
 var clusterAdmin2 = /^\s*name\s*:\s*["']?cluster-admin["']?\s*(?:#.*)?$/;
 var everyone = /^\s*(?:-\s+)?name\s*:\s*["']?system:(?:anonymous|unauthenticated|authenticated)["']?\s*(?:#.*)?$/;
 var escalationVerbs = /* @__PURE__ */ new Set(["escalate", "bind", "impersonate"]);
-var commentLine123 = /^\s*#/;
+var commentLine124 = /^\s*#/;
 var kubernetesRbacRule = {
   id: "kubernetes-rbac",
   description: "Flags Kubernetes RBAC that binds cluster-admin, grants roles to everyone, or allows every verb or resource.",
@@ -34114,7 +34229,7 @@ function findGrants(patch) {
     if (startsHunk) {
       key2 = void 0;
     }
-    if (commentLine123.test(content) || content.trim() === "") {
+    if (commentLine124.test(content) || content.trim() === "") {
       continue;
     }
     const indent = content.length - content.trimStart().length;
@@ -34169,7 +34284,7 @@ var dockerChmod = /--chmod=([0-7]{1,4}|[ugoa+=,\-rwxXst]{1,50})(?=\s|$)/g;
 var chmodCall = /\b(?:chmod|Chmod|chmodSync|lchmod|fchmod)\s*\(\s*[^,()]{1,300},\s*(0o?[0-7]{3,4})\b/g;
 var shellUmask = /(?:^|[\s;&|(])umask\s+(0{0,4}[0-7]{1,4})(?=\s|$|[;&|)])/g;
 var umaskCall = /\b(?:umask|Umask)\s*\(\s*(0o?[0-7]{0,4}|0)\s*\)/g;
-var commentLine124 = /^\s*(?:#|\/\/|\*|REM\b|::)/i;
+var commentLine125 = /^\s*(?:#|\/\/|\*|REM\b|::)/i;
 var documentation80 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var filePermissionsRule = {
   id: "file-permissions",
@@ -34184,7 +34299,7 @@ var filePermissionsRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine124.test(content) ? kindsIn(content).map((kind) => ({ line, kind })) : []
+        ({ line, content, added }) => added && !commentLine125.test(content) ? kindsIn(content).map((kind) => ({ line, kind })) : []
       );
       if (found.length === 0) {
         return [];
@@ -34280,7 +34395,7 @@ var weakHash = /\bhashlib\.(?:md5|sha1)\s*\(|\bhashlib\.new\(\s*["'](?:md5|sha1)
 var brokenCipher = /\bcreateCipher(?:iv)?\(\s*["'](?:des|des-ede3?|des3|rc4|rc2|bf|blowfish)(?:-[\w-]{1,20})?["']|\bCipher\.getInstance\(\s*"(?:DES|DESede|TripleDES|RC4|ARCFOUR|RC2|Blowfish)\b|\b(?:DES|DES3|ARC4|ARC2|Blowfish)\.new\(|\b(?:des\.New(?:TripleDES)?Cipher|rc4\.NewCipher)\(|\b(?:DES|TripleDES|RC2)\.Create\(/;
 var ecbMode = /\bMODE_ECB\b|(?<!RSA)\/ECB\/|\bcreateCipher(?:iv)?\(\s*["'][\w-]{1,30}-ecb["']|\bCipher\.getInstance\(\s*"AES"\s*\)|\bCipherMode\.ECB\b|\bmodes\.ECB\(/;
 var weakRandom = /\bMath\.random\(\)|\brandom\.(?:random|randint|randrange|choice|choices|sample|getrandbits)\(|\brand\(\)|\bmt_rand\(/;
-var commentLine125 = /^\s*(?:#|\/\/|\*|--)/;
+var commentLine126 = /^\s*(?:#|\/\/|\*|--)/;
 var minified = /\.min\.(?:js|mjs|cjs)$/i;
 var maxLineLength72 = 500;
 var documentation81 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
@@ -34297,7 +34412,7 @@ var weakCryptoRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine125.test(content) && content.length <= maxLineLength72 ? kindsIn2(content).map((kind) => ({ line, kind })) : []
+        ({ line, content, added }) => added && !commentLine126.test(content) && content.length <= maxLineLength72 ? kindsIn2(content).map((kind) => ({ line, kind })) : []
       );
       if (found.length === 0) {
         return [];
@@ -34356,7 +34471,7 @@ var settings31 = [
   // Nokogiri and libxml-ruby.
   /\bconfig\.(?:noent|dtdload)\b|\b(?:ParseOptions|Options)::(?:NOENT|DTDLOAD)\b/
 ];
-var commentLine126 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine127 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation82 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var xmlExternalEntitiesRule = {
   id: "xml-external-entities",
@@ -34371,7 +34486,7 @@ var xmlExternalEntitiesRule = {
         return [];
       }
       const lines = patchLines(file.patch).flatMap(
-        ({ line, content, added }) => added && !commentLine126.test(content) && settings31.some((pattern) => pattern.test(content)) ? [line] : []
+        ({ line, content, added }) => added && !commentLine127.test(content) && settings31.some((pattern) => pattern.test(content)) ? [line] : []
       );
       if (lines.length === 0) {
         return [];
@@ -34420,7 +34535,7 @@ var patterns = [
 var digest = /\bcreate(?:Hash|Hmac)\b|\bhmac\b|\.digest\s*\(/i;
 var allFields = /^\s*fields\s*=\s*["']__all__["']/;
 var filterSet = /\bFilterSet\b|(?:^|\/)filters?\.py$/;
-var commentLine127 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine128 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation83 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var massAssignmentRule = {
   id: "mass-assignment",
@@ -34437,7 +34552,7 @@ var massAssignmentRule = {
       const lines = patchLines(file.patch);
       const filters = filterSet.test(file.path) || lines.some(({ content }) => filterSet.test(content));
       const found = lines.flatMap(({ line, content, added }) => {
-        if (!added || commentLine127.test(content)) {
+        if (!added || commentLine128.test(content)) {
           return [];
         }
         const kinds3 = patterns.filter(([kind, pattern]) => pattern.test(content) && !(kind === "whole-request" && digest.test(content))).map(([kind]) => kind);
@@ -34693,7 +34808,7 @@ var languages8 = [
     )
   }
 ];
-var commentLine128 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine129 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation84 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$|(?:^|\/)(?:PKG-INFO|README|CHANGES|CHANGELOG|HISTORY|NEWS)$/i;
 var minified2 = /\.min\.(?:js|mjs|cjs)$/i;
 var maxLineLength73 = 1e3;
@@ -34711,7 +34826,7 @@ var redosRule = {
         return [];
       }
       const found = patchLines(file.patch).flatMap(({ line, content, added }) => {
-        if (!added || commentLine128.test(content) || content.length > maxLineLength73) {
+        if (!added || commentLine129.test(content) || content.length > maxLineLength73) {
           return [];
         }
         const group = language.find(content).map(({ pattern, raw }) => ambiguousGroup(raw ? pattern : unescapeString(pattern))).find((match2) => match2 !== void 0);
@@ -34764,7 +34879,7 @@ var patterns2 = [
   // `iex (iwr ...)`, `iex ((New-Object Net.WebClient).DownloadString(...))`
   new RegExp(String.raw`\b(?:iex|Invoke-Expression)\s*\(+\s*(?:New-Object\b[^)]{0,200}\)\.)?${downloader}\b`, "i")
 ];
-var commentLine129 = /^\s*(?:#|\/\/|REM\b|::)/i;
+var commentLine130 = /^\s*(?:#|\/\/|REM\b|::)/i;
 var documentation85 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var firstUrl2 = /\b(https?):\/\/([^\s"'|)/:\\]+)/i;
 var remoteScriptRule = {
@@ -34828,7 +34943,7 @@ function commands3(patch) {
     if (startsHunk) {
       flush();
     }
-    if (commentLine129.test(content)) {
+    if (commentLine130.test(content)) {
       continue;
     }
     const continues = /\\\s*$/.test(content);
@@ -35582,7 +35697,7 @@ var languageStrings = [
   [/\.php$/i, /"[^"]*\$[a-zA-Z_]|"\s*\.\s*\$|\$\w+\s*\.\s*"/],
   [/\.cs$/i, /\$@?"[^"]*\{/]
 ];
-var commentLine130 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
+var commentLine131 = /^\s*(?:#|\/\/|\/\*|\*|--)/;
 var documentation88 = /\.(?:md|mdx|markdown|rst|txt|adoc|asciidoc|html?)$/i;
 var sqlInjectionRule = {
   id: "sql-injection",
@@ -35624,7 +35739,7 @@ function findBuiltSql(patch, patterns3) {
     if (startsHunk) {
       pendingCall = void 0;
     }
-    if (commentLine130.test(content)) {
+    if (commentLine131.test(content)) {
       continue;
     }
     const call = sqlCall.exec(content) ?? sqlVariable.exec(content);
@@ -35861,6 +35976,7 @@ var defaultRules = [
   databaseApiNoAuthRule,
   openPackageRegistryRule,
   eksWildcardTrustRule,
+  gcpWorkloadIdentityTrustRule,
   sqlInjectionRule,
   insecureWebConfigRule,
   weakCryptoRule,
@@ -36495,6 +36611,7 @@ var ruleAreas = {
   "database-api-no-auth": "infrastructure",
   "open-package-registry": "supply-chain",
   "eks-wildcard-trust": "infrastructure",
+  "gcp-workload-identity-trust": "infrastructure",
   "disabled-security-check": "code",
   "hidden-unicode": "code",
   "blanket-suppression": "code",
@@ -36699,6 +36816,7 @@ var ruleQuestions = {
   "database-api-no-auth": "Who can reach this database API or console, and what login stands in front of it?",
   "open-package-registry": "Who can publish to this registry, and does every push need a login?",
   "eks-wildcard-trust": "Which service account needs this role, and does the trust policy name only that one?",
+  "gcp-workload-identity-trust": "Does the pool provider's attribute condition name your own repositories or organization?",
   "disabled-security-check": "Is turning off each security check intended, and limited to where it is needed?",
   "hidden-unicode": "Do the lines with hidden characters do what they appear to do?",
   "blanket-suppression": "Can the blanket suppressions name the rules they skip?",
@@ -36872,6 +36990,7 @@ var ruleSections = {
   "database-api-no-auth": "Database APIs Without a Login",
   "open-package-registry": "Open Package Registries",
   "eks-wildcard-trust": "EKS Roles Any Pod Can Assume",
+  "gcp-workload-identity-trust": "Open Workload Identity Pools",
   "sql-injection": "SQL Injection",
   "insecure-web-config": "Insecure Web Configuration",
   "weak-crypto": "Weak Cryptography",
