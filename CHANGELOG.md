@@ -2,6 +2,12 @@
 
 All notable changes to Prism Review are documented in this file.
 
+## 0.187.0 - 2026-12-22
+
+### Added
+
+- `gcp-workload-identity-trust` rule: flags Google Cloud Workload Identity pool providers that trust GitHub Actions, GitLab.com, HCP Terraform, CircleCI, or Buildkite tokens without an attribute condition that names your repositories, owner, projects, or organization, since those services sign tokens for all of their users, in Terraform, `gcloud` scripts, Config Connector, and Pulumi, and warns about `principalSet://.../workloadIdentityPools/<pool>/*` bindings on such pools. Conditions over several lines or set from a variable, pools for other clouds, self-hosted issuers, vendored packages, examples, and tests are skipped. On 2,444 files from GitHub's code search it reports 79 in 77 repositories.
+
 ## 0.186.0 - 2026-12-22
 
 ### Added
