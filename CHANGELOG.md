@@ -2,6 +2,16 @@
 
 All notable changes to Prism Review are documented in this file.
 
+## 0.185.0 - 2026-12-22
+
+### Added
+
+- `open-package-registry` rule: flags self-hosted registries that let anyone publish, so whoever reaches them can replace the images, packages, and charts builds and clusters pull: Docker's `registry:2` without `REGISTRY_AUTH`, Verdaccio with `publish: $all` or `$anonymous` under deployment paths, pypiserver with `-a .`, and ChartMuseum with its upload API on and no login. Registries with a login, pull-through caches, local Compose stacks, Verdaccio configs for testing publishes, chart defaults, development setups, examples, and tests are skipped. On 4,407 files from GitHub's code search it reports 332 in 281 repositories.
+
+### Changed
+
+- `default-credentials` and `database-api-no-auth` also skip `localhost`, Tilt, and Skaffold paths as development setups.
+
 ## 0.184.0 - 2026-12-22
 
 ### Added
