@@ -155,6 +155,7 @@ export const ruleQuestions: Readonly<Record<string, string>> = {
   "insecure-git-source": "Can this Git URL use https:// or ssh:// instead?",
   "long-lived-signed-url": "Could this link be signed for minutes, each time a user asks for it?",
   "mutable-pending-intent": "Can this PendingIntent be immutable, or its Intent name the component it goes to?",
+  "supabase-missing-rls": "Does this table have row level security and a policy for each role that may use it?",
   "disabled-security-check": "Is turning off each security check intended, and limited to where it is needed?",
   "hidden-unicode": "Do the lines with hidden characters do what they appear to do?",
   "blanket-suppression": "Can the blanket suppressions name the rules they skip?",

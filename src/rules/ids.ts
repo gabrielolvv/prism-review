@@ -132,6 +132,7 @@ export const ruleIds: readonly string[] = [
   "insecure-git-source",
   "long-lived-signed-url",
   "mutable-pending-intent",
+  "supabase-missing-rls",
   "sql-injection",
   "insecure-web-config",
   "weak-crypto",
