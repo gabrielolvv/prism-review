@@ -2,6 +2,12 @@
 
 All notable changes to Prism Review are documented in this file.
 
+## 0.180.0 - 2026-12-22
+
+### Added
+
+- `long-lived-signed-url` rule: warns about signed URLs that stay valid for more than a day, which anyone who gets the link, from a log, a forwarded email, or a chat, can use without logging in until they expire. It reads S3 presigned URLs from boto3, the JavaScript, Go, Java, and Ruby SDKs, and `aws s3 presign --expires-in`, Google Cloud Storage signed URLs, and Azure shared access signatures, with durations such as `ExpiresIn=604800`, `timedelta(days=7)`, `7*24*time.Hour`, `Duration.ofDays(7)`, and `AddYears(2)` near the signing call, and reports high when a link lasts more than a week. Links of a day or less, durations away from a signing call, committed virtualenvs, examples, and tests are skipped. On 6,063 files from GitHub's code search it reports 1,147 in 962 repositories.
+
 ## 0.179.0 - 2026-12-22
 
 ### Added
