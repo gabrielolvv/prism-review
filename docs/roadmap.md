@@ -204,6 +204,7 @@ This roadmap is intentionally staged so the project grows like a real developer 
 - Code fetched over unencrypted Git, with `git clone`, submodules, and Git dependencies over `http://` or `git://` (0.179.0).
 - S3, Google Cloud Storage, and Azure signed URLs that stay valid for more than a day (0.180.0).
 - Android mutable PendingIntents around implicit Intents, which other apps can redirect (0.181.0).
+- Supabase tables without row level security and views without `security_invoker` (0.182.0).
 
 ## Later
 
