@@ -2,6 +2,12 @@
 
 All notable changes to Prism Review are documented in this file.
 
+## 0.177.0 - 2026-12-22
+
+### Added
+
+- `default-snmp-community` rule: flags SNMP agents and network devices set up with a default community string such as `public` or `private`, which scanners try first and SNMP v1 and v2c send in clear text as their only password. It reads net-snmp's `rocommunity`, `rwcommunity`, and `com2sec` open to any source, and `snmp-server community` on Cisco IOS and similar devices, in configs, templates, playbooks, scripts, and Dockerfiles, and reports high when the community allows writes. Communities limited to a host, subnet, or access list, random communities, SNMPv3, clients that poll with a community, lookups, exploit collections, examples, tests, and labs are skipped. On 3,342 files from GitHub's code search it reports 601 in 308 repositories, 277 of them high.
+
 ## 0.176.0 - 2026-12-22
 
 ### Added
